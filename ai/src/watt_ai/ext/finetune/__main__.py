@@ -6,6 +6,7 @@
 렌더링은 Qwen3 본 경로(프로필 `qwen3-8b`, 내장 렌더러)다. 다른 모델은 이 출력을 `rerender`로 다시 렌더링한다
 (질문·정답 호출·분할·누출 검사는 그대로).
 공개 질문(05)이 있으면 그와 비슷한 후보를 버리고(오염 제거), 결과 문장을 다시 대조해 겹치면 종료 코드 1로 끝낸다.
+`--exclude-questions`로 준 JSONL(이전 평가셋 등)의 문장도 버리고 다시 뽑는다. 결과에 남으면 종료 코드 1.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from watt_data.paths import find_data_dir, public_questions_path
 from .compose import build_datasets
 from .count_eval import count_summary
 from .dataset import summarize, to_record
+from .exclude import load_exclusion
 from .generate import GenerationConfig
 from .lexicon import check_lexicon
 from .profile import DEFAULT_PROFILE, load_profile
@@ -42,6 +44,13 @@ def _parser() -> argparse.ArgumentParser:
             parser.add_argument(flag, type=type(item.default), default=item.default)
     parser.add_argument("--prompt-version", default=None, help="core/prompts 버전(기본: CURRENT_PLAN)")
     parser.add_argument("--thinking", action="store_true", help="학습·서빙 모두 enable_thinking=true일 때만")
+    parser.add_argument(
+        "--exclude-questions",
+        type=Path,
+        nargs="*",
+        default=[],
+        help="이 JSONL들의 질의 문장은 생성하지 않는다(개발 중 본 평가셋과 겹치지 않는 새 평가셋을 만들 때)",
+    )
     parser.add_argument(
         "--profile", default=DEFAULT_PROFILE, help="내장 렌더러 프로필(qwen3_builtin). 다른 모델은 rerender"
     )
@@ -79,7 +88,8 @@ def main(argv: list[str] | None = None) -> int:
 
     records = _public_records()
     close = too_close_filter(records) if records else None
-    datasets = build_datasets(vocab, config, TEMPLATES, reject=close)
+    exclusion = load_exclusion(args.exclude_questions)
+    datasets = build_datasets(vocab, config, TEMPLATES, reject=exclusion.wrap(close))
     result, eval_count, rejected_count = datasets.generated, datasets.eval_count, datasets.rejected_count
     train, eval_samples = result.train, result.eval
     prompt = system_prompt(vocab, args.prompt_version)
@@ -113,13 +123,18 @@ def main(argv: list[str] | None = None) -> int:
         )
     else:
         summary["leakage"] = {"passed": None, "reason": "공개 질문 파일 없음(미실행)"}
+    if exclusion.sources:
+        outputs = {"train": train, "eval": eval_samples, "eval_count": eval_count}
+        summary["exclusion"] = exclusion.summary({k: [s.question for s in v] for k, v in outputs.items()})
+        summary["exclusion"]["note"] = "제외로 버린 후보도 각 단계의 rejected_as_close_to_public 수에 함께 들어간다"
     names = ("train", "eval", "eval_count") if eval_count else ("train", "eval")
     summary["output_sha256"] = {
         name: hashlib.sha256((args.out / f"{name}.jsonl").read_bytes()).hexdigest() for name in names
     } | {"tools": hashlib.sha256((args.out / "tools.json").read_bytes()).hexdigest()}
     (args.out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(summary, ensure_ascii=False, indent=2))
-    return 1 if summary["leakage"].get("passed") is False else 0
+    excluded_left = sum(summary.get("exclusion", {}).get("overlap_after", {}).values())
+    return 1 if summary["leakage"].get("passed") is False or excluded_left else 0
 
 
 if __name__ == "__main__":
