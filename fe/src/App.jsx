@@ -12,6 +12,7 @@ import { setPcView, useIsMobile, usePcView } from "./lib/mobile.js";
 import AlarmDetail from "./pages/AlarmDetail.jsx";
 import AlarmsList from "./pages/AlarmsList.jsx";
 import Answer from "./pages/Answer.jsx";
+import Connect from "./pages/Connect.jsx";
 import DocsList from "./pages/DocsList.jsx";
 import DocViewer from "./pages/DocViewer.jsx";
 import DSearch from "./pages/DSearch.jsx";
@@ -119,6 +120,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/landing" element={<Landing />} />
+      <Route path="/connecting" element={<Connect />} />
       <Route path="/login" element={<Login />} />
       <Route path="/signup" element={<Signup />} />
       <Route element={layout}>

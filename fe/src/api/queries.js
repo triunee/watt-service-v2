@@ -102,6 +102,7 @@ export async function fetchMe() {
     throw e;
   }
 }
+const BUSY_TEXT = "질문이 몰려 있어요. 잠시 뒤에 다시 질문해 주세요.";
 export const CLIENT_TIMEOUT_MS = 130_000; // 서버 120초 + 여유. 넘으면 시스템 오류(시간 초과) 카드
 
 const verified = (a) => a?.validation?.schema_ok && a?.validation?.figures_traceable && a?.validation?.caveats_applied;
@@ -113,6 +114,7 @@ async function mockRun({ question, queryId, scope }, signal) {
     notifyUnauthorized();
     return { state: "failed", errorCode: "other_error" };
   }
+  if (question.includes("몰림")) throw new ApiError(429, "too_many_requests", "질문 몰림");
   const answer = mockAnswer(question, queryId, scope);
   const result = question.includes("차단") ? { state: "blocked", reason: "요약의 숫자가 수치 목록에 없음" }
     : question.includes("오류") ? { state: "failed", errorCode: "other_error" }
@@ -158,7 +160,7 @@ export async function getQueryResult(queryId) {
   };
 }
 
-// 결과: { state: "done" | "blocked" | "failed", queryId, elapsedMs, stored?, answer?, alternatives?, errorCode?, reason? }
+// 결과: { state: "done" | "blocked" | "failed", queryId, elapsedMs, stored?, answer?, alternatives?, errorCode?, waitMessage?, reason? }
 // queryId 는 검증로그 보기(/logs/:queryId)에 쓴다. 서버가 다른 값을 주면 그 값을 따른다(handoff B-13).
 // elapsedMs 는 서버 elapsed_ms 가 있으면 그 값, 없으면 화면에서 잰 시간(handoff B-14).
 export async function runQuery(args) {
@@ -177,6 +179,8 @@ async function runQueryInner({ question, queryId, scope, references }) {
     if (e?.name === "AbortError") return { state: "failed", errorCode: "timeout" };
     if (e instanceof ApiError) {
       if (e.code === "schema_invalid") return { state: "blocked", reason: e.message };
+      // 429: 질문이 몰려 서버(또는 앞단)가 받지 않음. 오류가 아니라 대기 안내로 보인다. 기록에 남지 않아 검증 상세는 없다
+      if (e.status === 429) return { state: "failed", errorCode: e.code, waitMessage: e.detail?.message || BUSY_TEXT };
       return { state: "failed", errorCode: e.code };
     }
     return { state: "failed", errorCode: "other_error" };
