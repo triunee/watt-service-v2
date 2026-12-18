@@ -5,6 +5,7 @@
 
 - `render.mode = "qwen3_builtin"`: 생성기 내장 렌더러(`render.py`). Qwen3 본 경로 — 바뀌면 학습 데이터 해시가 바뀐다
 - `render.mode = "chat_template"`: 프롬프트는 모델 토크나이저의 chat template으로, 정답은 `call_format`으로 렌더링(`rerender.py`)
+- `render.tools_view`: 서빙 엔진이 도구 정의를 프롬프트에 쓰기 전에 바꾸는 방식(`toolsview.py`, 기본 `as_is`)
 - `unverified`: 공식 문서·모델 카드로 확인하지 못한 값의 키 목록. 실행 전에 확인하고 지운다
 """
 
@@ -16,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from .callformat import CALL_FORMATS
+from .toolsview import TOOLS_VIEWS
 
 PROFILE_DIR = Path(__file__).resolve().parents[4] / "finetune" / "models"
 DEFAULT_PROFILE = "qwen3-8b"
@@ -36,6 +38,7 @@ class RenderSpec:
     template_renders_tool_calls: bool  # 템플릿이 assistant tool_calls를 렌더링하는가(아니면 프롬프트만 대조)
     thinking_kwarg: str  # 비우면 thinking 키를 보내지 않는다
     template_kwargs: dict[str, Any] = field(default_factory=dict)
+    tools_view: str = "as_is"  # 도구 선언 보기(toolsview.TOOLS_VIEWS)
 
 
 @dataclass(frozen=True)
@@ -75,6 +78,8 @@ class ModelProfile:
             "template_kwargs": self.chat_template_kwargs(thinking=thinking),
             "template_suffix": self.render.template_suffix,
             "template_renders_tool_calls": self.render.template_renders_tool_calls,
+            "tools_view": self.render.tools_view,
+            "tools_escape": TOOLS_VIEWS[self.render.tools_view].escape,
         }
 
 
@@ -98,6 +103,7 @@ def parse_profile(data: dict[str, Any], where: str = "profile") -> ModelProfile:
         template_renders_tool_calls=_require(r, "template_renders_tool_calls", bool, where),
         thinking_kwarg=_require(r, "thinking_kwarg", str, where),
         template_kwargs=dict(r.get("template_kwargs", {})),
+        tools_view=r.get("tools_view", "as_is"),
     )
     if render.mode not in MODES:
         raise ProfileError(f"{where}: render.mode {render.mode!r}는 {MODES} 중 하나")
@@ -107,6 +113,10 @@ def parse_profile(data: dict[str, Any], where: str = "profile") -> ModelProfile:
         )
     if render.mode == "qwen3_builtin" and render.call_format != "hermes":
         raise ProfileError(f"{where}: qwen3_builtin은 hermes 형식만 렌더링한다")
+    if render.tools_view not in TOOLS_VIEWS:
+        raise ProfileError(f"{where}: render.tools_view {render.tools_view!r}는 {sorted(TOOLS_VIEWS)} 중 하나")
+    if render.mode == "qwen3_builtin" and render.tools_view != "as_is":
+        raise ProfileError(f"{where}: qwen3_builtin은 tools_view as_is만 쓴다")
     serve = ServeSpec(
         tool_call_parser=_require(s, "tool_call_parser", str, where),
         reasoning_parser=s.get("reasoning_parser", ""),

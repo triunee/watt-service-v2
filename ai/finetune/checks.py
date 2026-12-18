@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import importlib
+import json
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -55,6 +56,28 @@ def check_training_imports(importer: Callable[[str], Any] = importlib.import_mod
 
 
 # ── 1. 템플릿 일치 ────────────────────────────────────────────────────
+GO_HTML = {
+    "<": "\\u003c",
+    ">": "\\u003e",
+    "&": "\\u0026",
+}  # watt_ai.ext.finetune.toolsview.GO_HTML와 같다(테스트로 확인)
+
+
+def escape_tool_lines(rendered: str, tools: Sequence[Mapping[str, Any]], escape: str) -> str:
+    """summary `render.tools_escape`: 템플릿이 쓴 도구 줄(tojson)만 서빙 엔진 직렬화로 바꾼다(Ollama `go_html`)."""
+    if not escape:
+        return rendered
+    if escape != "go_html":
+        raise CheckError(f"알 수 없는 tools_escape {escape!r}")
+    for tool in tools:
+        line = json.dumps(tool, ensure_ascii=False)
+        escaped = line
+        for char, code in GO_HTML.items():
+            escaped = escaped.replace(char, code)
+        rendered = rendered.replace(line, escaped, 1)
+    return rendered
+
+
 def check_template(
     records: Sequence[Mapping[str, Any]],
     apply_chat_template: Callable[..., str],
@@ -64,12 +87,14 @@ def check_template(
     suffix: str = "\n",
     full: bool = True,
     limit: int = 50,
+    tools_escape: str = "",
 ) -> int:
     """우리가 렌더링한 문자열이 토크나이저 채팅 템플릿과 같은지 앞 limit건 확인. 확인한 건수를 돌려준다.
 
     full: prompt + completion + suffix == 템플릿 전체(Qwen3은 completion이 `<|im_end|>`로 끝나고 템플릿이 줄바꿈을 더 붙인다).
     full이 아니면(템플릿이 assistant tool_calls를 렌더링하지 않는 모델) prompt == 템플릿(system·user, add_generation_prompt)만 본다.
     template_kwargs: 학습 데이터 summary.json `render.template_kwargs`(예: enable_thinking, date_string).
+    tools_escape: summary.json `render.tools_escape`. 템플릿 결과의 도구 줄에만 같은 치환을 하고 대조한다.
     """
     checked = 0
     for index, record in enumerate(records[:limit]):
@@ -80,6 +105,7 @@ def check_template(
         expected = apply_chat_template(
             messages, tools=list(tools), tokenize=False, add_generation_prompt=generation, **template_kwargs
         )
+        expected = escape_tool_lines(expected, tools, tools_escape)
         if ours != expected:
             at = next(
                 (i for i, (a, b) in enumerate(zip(ours, expected, strict=False)) if a != b),

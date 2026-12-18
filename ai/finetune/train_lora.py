@@ -1,4 +1,4 @@
-"""도구 계획 bf16 LoRA 학습(GPU Pod). QLoRA(4bit 베이스)는 쓰지 않는다 — 병합 결과가 bf16이어야 `fxb build`에 넣을 수 있다.
+"""도구 계획 LoRA 학습(GPU Pod). 기본은 bf16 LoRA, `--load-in-4bit`는 24GB GPU용 QLoRA(qlora.py). 병합은 둘 다 bf16 베이스에 한다.
 
     uv pip install -r ai/finetune/requirements.txt  # 인덱스 옵션은 requirements.txt 머리 주석
     python ai/finetune/train_lora.py --data out/finetune --base Qwen/Qwen3-8B --out out/lora [--check-only]
@@ -36,6 +36,7 @@ from checks import (  # noqa: E402
     measure_lengths,
     trainer_prompt,
 )
+from qlora import model_load_kwargs, precision_label  # noqa: E402
 
 LORA_TARGETS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
 _MASK_CHECK_ROWS = 8
@@ -77,6 +78,11 @@ def _parser() -> argparse.ArgumentParser:
         default=None,
         help="LoRA 대상 층 정규식. 생략하면 LORA_TARGETS. 비전·오디오 탑이 있는 모델은 텍스트 층만 지정한다",
     )
+    p.add_argument(
+        "--load-in-4bit",
+        action="store_true",
+        help="QLoRA: 베이스를 NF4 4bit로 읽는다(bitsandbytes). 병합은 merge.py로 bf16 베이스에",
+    )
     p.add_argument("--attn", default="sdpa", help="attn_implementation. 이름 또는 하위 설정별 JSON")
     p.add_argument(
         "--eos-token",
@@ -84,6 +90,12 @@ def _parser() -> argparse.ArgumentParser:
         help="학습 중 completion 끝 토큰. 토크나이저 eos와 다른 모델만 준다(저장하는 토크나이저는 원래 값)",
     )
     p.add_argument("--seed", type=int, default=20261028)
+    p.add_argument(
+        "--max-steps",
+        type=int,
+        default=-1,
+        help="양수면 그 스텝만 학습하고 평가·체크포인트 없이 끝낸다(속도·메모리 실측)",
+    )
     p.add_argument(
         "--throughput",
         default="2000,4000",
@@ -152,6 +164,7 @@ def main(argv: list[str] | None = None) -> int:
         template_kwargs=render.get("template_kwargs", {"enable_thinking": thinking}),
         suffix=render.get("template_suffix", "\n"),
         full=render.get("template_renders_tool_calls", True),
+        tools_escape=render.get("tools_escape", ""),
     )
     count = _token_counter(tokenizer)
     lengths = measure_lengths(
@@ -184,13 +197,17 @@ def main(argv: list[str] | None = None) -> int:
     import torch
     from datasets import Dataset
     from peft import LoraConfig
-    from transformers import AutoModelForCausalLM
+    from transformers import AutoModelForCausalLM, BitsAndBytesConfig
     from trl import SFTConfig, SFTTrainer
 
     model = AutoModelForCausalLM.from_pretrained(
-        args.base, revision=args.revision, torch_dtype=torch.bfloat16, attn_implementation=_attn_kwarg(args.attn)
+        args.base,
+        revision=args.revision,
+        torch_dtype=torch.bfloat16,
+        attn_implementation=_attn_kwarg(args.attn),
+        **model_load_kwargs(args.load_in_4bit, BitsAndBytesConfig, torch.bfloat16),
     )
-    model.config.use_cache = False
+    model.config.use_cache = False  # 4bit도 prepare_model_for_kbit_training을 부르지 않는다(임베딩·lm_head fp32 승격 → 24GB 초과, TRL이 처리)
     lora = LoraConfig(
         r=args.lora_r,
         lora_alpha=args.lora_alpha,
@@ -198,6 +215,7 @@ def main(argv: list[str] | None = None) -> int:
         target_modules=args.lora_target_regex or list(LORA_TARGETS),
         task_type="CAUSAL_LM",
     )
+    smoke = args.max_steps > 0
     config = SFTConfig(
         output_dir=str(args.out / "checkpoints"),
         num_train_epochs=args.epochs,
@@ -212,8 +230,9 @@ def main(argv: list[str] | None = None) -> int:
         max_length=lengths.max_seq_length,
         completion_only_loss=True,  # 프롬프트 마스킹: 손실은 completion(assistant 응답)에만
         packing=False,
-        eval_strategy="epoch",
-        save_strategy="epoch",
+        max_steps=args.max_steps,
+        eval_strategy="no" if smoke else "epoch",
+        save_strategy="no" if smoke else "epoch",
         logging_steps=10,
         report_to="none",
         **({"eos_token": args.eos_token} if args.eos_token else {}),
@@ -244,13 +263,22 @@ def main(argv: list[str] | None = None) -> int:
         "base_id": base_id,
         "revision": args.revision,
         "git_commit": _git_commit(),
-        "precision": "bf16 LoRA (no quantization)",
+        "precision": precision_label(args.load_in_4bit),
         "lora": {"r": args.lora_r, "alpha": args.lora_alpha, "dropout": args.lora_dropout, "targets": LORA_TARGETS},
         "train": {"epochs": args.epochs, "lr": args.lr, "batch": args.batch_size, "grad_accum": args.grad_accum},
         "max_seq_length": lengths.max_seq_length,
         "data": {k: summary[k] for k in ("config", "render", "tools")},
         "train_loss": result.training_loss,
-        "eval": trainer.evaluate(),
+        "train_runtime_s": result.metrics.get("train_runtime"),
+        "max_steps": args.max_steps,
+        "cuda_peak_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2) if torch.cuda.is_available() else None,
+        "cuda_peak_reserved_gb": round(torch.cuda.max_memory_reserved() / 2**30, 2)
+        if torch.cuda.is_available()
+        else None,
+        "cuda_total_gb": round(torch.cuda.get_device_properties(0).total_memory / 2**30, 2)
+        if torch.cuda.is_available()
+        else None,
+        "eval": {} if smoke else trainer.evaluate(),
     }
     (args.out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     return 0

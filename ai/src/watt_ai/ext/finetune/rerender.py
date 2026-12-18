@@ -6,6 +6,8 @@
 - 질문·정답 도구 호출·`messages`·`meta`(홀드아웃·also_accept)는 그대로 두고 `prompt`·`completion`만 바꾼다.
   누출 검사·홀드아웃 분할은 원본 생성기 결과를 그대로 물려받는다(원본 summary의 leakage가 통과여야 한다).
 - prompt = 토크나이저 chat template(system·user, add_generation_prompt), completion = 프로필 `call_format` 정답 + 턴 끝 토큰.
+- 프로필 `tools_view`가 `as_is`가 아니면 템플릿에 서빙 엔진이 보는 도구 정의를 넘기고(`toolsview.py`), 출력 tools.json도 그 값으로 쓴다
+  (train_lora.py 템플릿 대조용. 평가는 원본 폴더의 tools.json을 보낸다).
 - 템플릿이 한 응답에 호출 여러 개를 표현하지 못하는 모델(`parallel_calls = false`)은 다중 호출 샘플을 빼고 건수를 남긴다.
 - 평가(plan_accuracy)는 모델 중립인 원본 폴더(`out/finetune`)로 한다. 이 출력은 학습(train_lora.py) 입력이다.
 """
@@ -24,6 +26,7 @@ from .callformat import CALL_FORMATS
 from .profile import ModelProfile, load_profile
 from .render import render_completion, render_prompt
 from .templates import Call
+from .toolsview import TOOLS_VIEWS, apply_escape
 
 ApplyChatTemplate = Callable[..., str]
 
@@ -52,13 +55,16 @@ def rerender_record(
     else:
         if apply_chat_template is None:
             raise ValueError(f"{profile.name}: chat_template 모드는 토크나이저가 필요하다")
+        view = TOOLS_VIEWS[profile.render.tools_view]
+        shown = view.view(tools)
         prompt = apply_chat_template(
             record["messages"][:2],
-            tools=list(tools),
+            tools=shown,
             tokenize=False,
             add_generation_prompt=True,
             **profile.chat_template_kwargs(thinking=thinking),
         )
+        prompt = apply_escape(prompt, shown, view.escape)
         completion = CALL_FORMATS[profile.render.call_format].render(calls) + profile.render.end_of_turn
     return {**record, "prompt": prompt, "completion": completion}
 
@@ -134,7 +140,11 @@ def main(argv: list[str] | None = None) -> int:
         (args.out / f"{split}.jsonl").write_text(
             "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8"
         )
-    (args.out / "tools.json").write_bytes((args.data / "tools.json").read_bytes())
+    if profile.render.tools_view == "as_is":
+        (args.out / "tools.json").write_bytes((args.data / "tools.json").read_bytes())
+    else:
+        shown = TOOLS_VIEWS[profile.render.tools_view].view(tools)
+        (args.out / "tools.json").write_text(json.dumps(shown, ensure_ascii=False, indent=2), encoding="utf-8")
     summary = rerender_summary(source, profile, skipped=skipped, source_hashes=hashes)
     (args.out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     print(

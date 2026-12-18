@@ -1,0 +1,18 @@
+# 태그: watt-qwen3.5-orig:9b-q8-ctx8192 — 원본 Qwen/Qwen3.5-9B를 LoRA와 같은 경로(merge.py 재저장 → convert_hf_to_gguf → llama-quantize)로 만든 기준선
+#   ollama create watt-qwen3.5-orig:9b-q8-ctx8192 -f ai/finetune/ollama/watt-qwen3.5-orig-9b-q8.Modelfile
+# GGUF는 커밋하지 않는다(*.gguf gitignore). runpod_qwen35.sh gguf 단계 출력, sha256은 그 SHA256SUMS와 대조한다.
+# 렌더러·파서 = 학습 형식(2026-12-18 Ollama v0.40.11 소스와 맥 실측으로 확인):
+#   RENDERER qwen3.5 — 공식 chat template과 같은 틀(system 앞 도구 선언, think=false면 빈 <think> 블록).
+#     도구 정의는 Go 구조체로 다시 직렬화한다 → 학습 프로필 qwen3.5-9b-ollama(tools_view ollama)가 이 문자열로 학습한다.
+#   PARSER qwen3.5 — <tool_call><function=…><parameter=…> 호출을 도구 스키마 타입으로 읽는다(callformat.Qwen3Coder와 같은 형식).
+# thinking은 요청에서 끈다: OpenAI 호환 reasoning_effort "none"(EXT_LLM_EXTRA_BODY) 또는 /api/chat think=false.
+#   끄지 않으면 프롬프트가 "<think>\n"으로 끝나 학습(빈 think 블록)과 달라진다.
+# presence_penalty 0: 도구 호출은 </parameter> 같은 토큰을 되풀이한다. 공식 qwen3.5 태그 기본값(1.5)과 다르며, LoRA·원본 태그는 같은 값을 쓴다.
+FROM ./watt-qwen3.5-orig-9b-q8.gguf
+RENDERER qwen3.5
+PARSER qwen3.5
+PARAMETER num_ctx 8192
+PARAMETER temperature 1
+PARAMETER top_k 20
+PARAMETER top_p 0.95
+PARAMETER presence_penalty 0

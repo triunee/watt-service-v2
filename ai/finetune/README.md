@@ -198,3 +198,18 @@ uv run python -m watt_ai.eval.plan_accuracy compare out/plan_accuracy/*.json --o
   `rescore <run> [--relabel]`: 모델을 다시 부르지 않고 지금 규칙·정답으로 다시 채점한다(결과에 `rescored` 출처가 남는다).
 - 비교표 끝에 오류 분석(strict): 혼동표(정답 도구 → 예측 도구, refuse는 사유까지), 인자별 오류(도구 이름은 맞고 인자가 틀린 문항에서
   정규형이 다른 인자), `period_out_of_range` 정답인데 거부하지 않은 문항 목록. 이 필드가 없는 이전 run은 `rescore`로 채운다.
+
+## 4. Qwen3.5-9B LoRA → GGUF → 맥 Ollama (2026-12-18 준비)
+
+팀 이후 고도화 경로다. RNGD(`fxb build`) 제약이 없어서 학습은 QLoRA(4bit, `train_lora.py --load-in-4bit`)와 bf16 LoRA 중 고를 수 있다. 병합은 둘 다 bf16 베이스에 한다.
+산출물은 llama.cpp GGUF(Q4_K_M·Q8_0)이고, 원본도 LoRA와 같은 변환 경로로 만든다.
+
+| 파일 | 내용 |
+|---|---|
+| `models/qwen3.5-9b-ollama.toml` · `models/qwen3.5-9b.toml` | 학습 프로필. 호출 형식 `qwen3_coder`(XML식), thinking 끔. `-ollama`는 Ollama가 프롬프트에 쓰는 도구 선언으로 학습한다(`toolsview.py`) |
+| `runpod_qwen35.sh` | RunPod 한 Pod에서 setup → data(sha256) → check → smoke → train → merge(LoRA·원본) → gguf → export |
+| `requirements-qwen35.txt` | 학습·변환 패키지 고정(transformers 5.27.1, trl 1.20.0, peft 0.22.0, bitsandbytes 0.51.0, flash-linear-attention 0.6.1) |
+| `ollama/watt-qwen3.5-{lora,orig}-9b-{q4km,q8}.Modelfile` | 맥 Ollama 태그 `watt-qwen3.5-{lora,orig}:9b-{q4km,q8}-ctx8192`. `RENDERER qwen3.5`·`PARSER qwen3.5` |
+
+GGUF 변환은 llama.cpp v1.2.0(커밋 `7b923e60`, `Qwen3_5ForConditionalGeneration`·`Qwen3_5ForCausalLM` 변환기 포함)의
+`convert_hf_to_gguf.py --outtype bf16 --no-mtp` 다음 `llama-quantize Q4_K_M`·`Q8_0` 순서다. 절차·비용·사용자 결정은 [RUNBOOK.md Q35 절](RUNBOOK.md).

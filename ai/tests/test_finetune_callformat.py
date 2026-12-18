@@ -2,7 +2,7 @@
 
 import pytest
 
-from watt_ai.ext.finetune.callformat import CALL_FORMATS, Gemma4, Granite, Hermes, Llama3Json, Mistral
+from watt_ai.ext.finetune.callformat import CALL_FORMATS, Gemma4, Granite, Hermes, Llama3Json, Mistral, Qwen3Coder
 from watt_ai.ext.finetune.templates import Call
 
 GEN = Call("get_generation", {"start_date": "2024-03", "end_date": "2024-05", "facility_ids": ["가람 #1", "AA-X02"]})
@@ -32,6 +32,10 @@ def test_exact_strings():
         Gemma4().render([SMP])
         == '<|tool_call>call:get_smp{include_hourly:false,kind:<|"|>최대<|"|>,limit:3}<tool_call|>'
     )
+    assert Qwen3Coder().render([SMP]) == (
+        "<tool_call>\n<function=get_smp>\n<parameter=kind>\n최대\n</parameter>\n"
+        "<parameter=limit>\n3\n</parameter>\n<parameter=include_hourly>\nFalse\n</parameter>\n</function>\n</tool_call>"
+    )
 
 
 def test_llama_renders_one_call_only_and_reads_python_tag():
@@ -54,6 +58,7 @@ def test_gemma_nested_values_and_strings_with_delimiters():
         ("llama3_json", '{"name": "f", "parameters": [1]}'),
         ("granite", "<|tool_call|>[{깨짐"),
         ("gemma4", '<|tool_call>call:f{a:<|"|>열림}<tool_call|>'),
+        ("qwen3_coder", "<tool_call>\n<parameter=a>\n1\n</parameter>\n</tool_call>"),
     ],
 )
 def test_broken_content_raises(name, broken):

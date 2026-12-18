@@ -2,6 +2,7 @@
 
 확장 경로 작업이다. 채점 경로(`run_batch.py`·`LLM_*`)는 건드리지 않는다. 결과물·제공 데이터는 커밋하지 않는다.
 소요시간은 **추정**이다(계산 근거를 함께 적음). 실제 값은 단계마다 기록해 PR 본문에 붙인다.
+Qwen3.5-9B LoRA 1차(RunPod → GGUF → 맥 Ollama)는 맨 아래 [Q35 절](#q35-qwen35-9b-lora-1차--runpod-학습--병합--gguf--맥-ollama-2026-12-18-준비-미실행)이다.
 
 ## 환경변수 (자리표시자, 값은 `.env`·셸에만)
 
@@ -1039,3 +1040,152 @@ HF_HOME=/tmp/hf_tmp python -c "import os; from huggingface_hub import HfApi; HfA
 ```bash
 cd merged_mistral && python3 -c "import json,hashlib,pathlib; m=json.load(open('merge_manifest.json'))['shards']; print(all(hashlib.sha256(pathlib.Path(f).read_bytes()).hexdigest()==h for f,h in m.items()))"
 ```
+
+## Q35. Qwen3.5-9B LoRA 1차 — RunPod 학습 → 병합 → GGUF → 맥 Ollama (2026-12-18 준비, 미실행)
+
+사용자 결정(2026-12-18): 최종 서비스 모델은 직접 학습한 Qwen3.5-9B LoRA, 팀 Mistral-Nemo 12B LoRA(맥 Ollama Q4_K_M: evalB 인자 완전 일치 96.1%,
+변형 240건 100%, 평균 응답 약 5초)는 넘어야 할 기준선이다. 1차 합격 목표: evalB 인자 96.1% 이상, 변형 240건 100%, 맥 응답시간 Mistral의 1.5배 이하.
+1차 학습 데이터는 단일 턴 e4v2(3-E4)만 쓴다(멀티턴은 2차). **아래는 준비만 했고 Pod를 만들거나 돈을 쓰지 않았다.** 실행 전에 RunPod 결제 승인(Q35-0)이 필요하다.
+`out/finetune_e4v2_evalC`는 최종 보고용 봉인 평가셋이다. 이 절차 어디에서도 열거나 실행하지 않는다.
+
+### Q35-0. 사용자 결정 (2026-12-18)
+
+| 결정 | 결과 | 스크립트 기본값 |
+|---|---|---|
+| RunPod 결제 승인 | **미정** — 승인 전 Pod 생성 금지 | — |
+| 학습 방식·GPU | B. bf16 LoRA, 48GB 이상 GPU(고르는 규칙 Q35-3). 48GB 이상이 하나도 없을 때만 A(4090 + QLoRA) | `QUANT=bf16` |
+| lr | 1e-4(팀 Mistral과 같음). 2e-4는 쓰지 않음 | `LR=1e-4` |
+| 학습 프로필 | `qwen3.5-9b-ollama`(맥 Ollama 프롬프트와 같게, Q35-1) | `PROFILE=qwen3.5-9b-ollama` |
+
+나머지 학습 설정은 팀 Mistral LoRA 기록을 따른다: r 16, alpha 32, dropout 0.05, 1 epoch, 유효 배치 16(배치 1 × 누적 16, Mistral 4 × 4와 같은 297스텝),
+cosine, warmup 3%. LoRA 대상은 텍스트 층의 전체 어텐션 `q/k/v/o_proj`, 선형 어텐션(Gated DeltaNet) `in_proj_qkv·in_proj_z·out_proj`, MLP `gate/up/down_proj`다.
+32층 중 24층이 선형 어텐션이라 기본 `LORA_TARGETS`만 쓰면 그 층들은 MLP만 학습된다. 그래서 정규식을 준다(`runpod_qwen35.sh`의 `LORA_REGEX`).
+비전 탑과 MTP 헤드는 학습·병합·GGUF 모두에서 뺀다. max_seq는 실측으로 정한다: `qwen3.5-9b-ollama` 4,736, `qwen3.5-9b` 5,120(Mistral과 같음).
+
+### Q35-1. 형식 대조 결과 (2026-12-18, 공식 chat template revision `c2022362…` · Ollama v0.40.11 소스 · 맥 Ollama 0.40.11 실측)
+
+| 항목 | 결과 | 근거 |
+|---|---|---|
+| 도구 호출 형식 | hermes JSON이 아니라 XML식 `<tool_call>\n<function=이름>\n<parameter=키>\n값\n</parameter>\n</function>\n</tool_call>` → `call_format = "qwen3_coder"`(`callformat.Qwen3Coder`) | 공식 템플릿, Ollama `renderers/qwen35.go`·`parsers/qwen35.go`(내부는 `Qwen3CoderParser`) |
+| 도구 선언 위치 | system 턴 맨 앞 `# Tools … </IMPORTANT>` 뒤에 `\n\n` + plan_v2 프롬프트. Qwen3과 순서·문구가 달라 생성기 내장 렌더러를 쓰지 않고 토크나이저 템플릿으로 렌더링한다 | 공식 템플릿 |
+| thinking 끔 | `enable_thinking=False` = 프롬프트 끝 `<\|im_start\|>assistant\n<think>\n\n</think>\n\n`. Ollama `RENDERER qwen3.5`도 think=false(OpenAI 호환 `reasoning_effort: "none"`)일 때 같은 문자열. **요청에서 끄지 않으면** Ollama 기본은 thinking 켬이라 `<think>\n`으로 끝난다 | 공식 템플릿, Ollama 소스 |
+| 템플릿 대조 | prompt + completion + `\n` = 템플릿 전체(마지막 assistant 턴은 템플릿이 늘 빈 think 블록을 넣는다). `--check-only` 50건 일치(두 프로필 모두, 맥 로컬 transformers 5.27.1) | 로컬 실행 |
+| BOS·EOS | BOS 없음(중복 없음), EOS `<\|im_end\|>`(id 248046). completion이 `<\|im_end\|>`로 끝나 TRL이 EOS를 덧붙이지 않는다 | 로컬 작은 모델 마스킹 점검 8행 |
+| **Ollama 도구 선언** | Ollama는 요청의 도구를 Go 구조체(`api.Tool`)로 읽어 다시 직렬화한다: 키 순서가 구조체 순서로 바뀌고, `default·minimum·maximum·pattern·additionalProperties`·빈 `required`가 빠지며, `<·>·&`가 `\u003c…`로 바뀐다. 맥 Ollama 실제 프롬프트가 HF 템플릿보다 **403토큰 짧다**(4,443 대 4,846) | `prompt_eval_count` 실측. 이 규칙을 옮긴 `toolsview.OllamaGo`로 렌더링한 프롬프트와 토큰 수가 6/6건 같았다 |
+| 멀티턴(2차 주의) | Ollama는 이전 assistant 턴의 목록 인자를 공백 없는 JSON(`["a","b"]`)으로, HF 템플릿은 `["a", "b"]`로 쓴다. 단일 턴 1차에는 해당 없음 | Ollama `formatToolCallArgument` |
+
+그래서 프로필이 둘이다. 최종 서빙과 합격 기준 측정이 맥 Ollama라 1차는 `qwen3.5-9b-ollama`를 권한다. 팀 Mistral LoRA는 HF 형식으로 학습하고 Ollama로 서빙해
+같은 종류의 어긋남이 있었다(GPU vLLM 97.9% → 맥 Ollama Q4_K_M 96.1%, 양자화와 섞여 있어 원인은 나누지 못한다).
+
+### Q35-2. 학습 방식 비교 (추정, Pod `smoke` 단계로 실측해 확정. 결정: B, Q35-0)
+
+메모리(배치 1, max_seq 4,736, gradient checkpointing). 9B 중 임베딩·lm_head가 각각 약 10억 파라미터(어휘 248,320 × 4,096)라 로짓이 크다.
+
+| 항목 | A. QLoRA 4bit | B. bf16 LoRA |
+|---|---|---|
+| 베이스 가중치 | 약 7.9GB(선형층 NF4 약 3.7GB + 임베딩·lm_head bf16 약 4.1GB) | 약 17.9GB |
+| LoRA 가중치·옵티마이저 | 약 0.5GB | 약 0.5GB |
+| 활성값(층 경계 저장 + 한 층 재계산) | 1~2GB | 1~2GB |
+| 로짓·손실(4,736 × 248,320: bf16 2.4GB, fp32 손실 계산 4.7GB, 기울기) | 7~10GB | 7~10GB |
+| CUDA 컨텍스트·단편화 | 1~2GB | 1~2GB |
+| **합계** | **약 18~22GB → 24GB에 빠듯하게 들어감**(OOM 위험) | **약 28~32GB → 40GB 이상 필요** |
+
+- A에서 `peft.prepare_model_for_kbit_training`은 부르지 않는다. 이 함수는 bf16 파라미터(임베딩·lm_head 포함)를 fp32로 올려 약 8GB를 더 쓴다.
+  TRL 1.20 `SFTTrainer`가 4bit 베이스면 LoRA 가중치만 bf16으로 맞추고 gradient checkpointing 입력 기울기를 켠다(소스 확인).
+- 병합은 A·B 모두 bf16 베이스를 다시 읽어서 한다(merge.py). 결과물 형식은 같다.
+
+시간·비용. 총 학습 토큰은 `qwen3.5-9b-ollama` 2,147만, `qwen3.5-9b` 2,338만(`--check-only` 실측).
+처리량은 팀 Mistral 실측(H100 SXM bf16, 12B, 약 3,500토큰/초, MFU 약 26%)을 연산량(행렬곱 파라미터 12.2B → 7.9B)과 GPU의 bf16(fp32 누산) 성능으로 환산했다.
+**GPU 단가는 제3자 집계라 RunPod 공식 가격을 확인해야 한다.** 4090 Community 약 $0.34/시간은 브리프 값이고, 나머지는 기억에 의존한 대략값이다.
+
+| 방식·GPU | bf16 성능(dense, fp32 누산) | 학습 처리량(추정) | 학습 시간 | 부대 작업 | 단가(확인 필요) | 1회 총비용(추정) |
+|---|---|---|---|---|---|---|
+| A. QLoRA, RTX 4090 24GB Community | 82.6 TFLOPS(GeForce는 fp32 누산이 절반 속도) | 350~550토큰/초(4bit 역양자화 감안) | 11~17시간 | 약 1.5시간 | 약 $0.34 | **약 $4~6.5** |
+| B. bf16, A6000 48GB | 155 TFLOPS | 900~1,300 | 4.5~6.5시간 | 약 1.5시간 | 약 $0.35~0.50 | 약 $2~4 |
+| B. bf16, L40S 48GB | 362 TFLOPS | 1,800~2,600 | 2.3~3.3시간 | 약 1.5시간 | 약 $0.80~0.90 | 약 $3~4.5 |
+| B'. bf16, H100 SXM 80GB(팀 방식) | 989 TFLOPS | 4,000~5,400 | 1.1~1.5시간 | 약 1.5시간 | 약 $2.7~3.0 | 약 $7~9 |
+
+- 부대 작업 = 설치(약 15분)·베이스 내려받기(19GB)·데이터 생성·점검(약 15분)·smoke(약 10~15분)·병합 2회(CPU, 약 20분)·GGUF 변환과 양자화 4개(약 25분)·맥으로 내려받기(GGUF 약 30GB, 회선에 따라 10~60분).
+- A는 단가가 싸지만 오래 걸려 총비용이 B보다 낮지 않을 수 있다. 시간이 길수록 중간 실패(디스크·Pod 회수)의 비용도 커진다.
+- 어느 쪽이든 `smoke` 단계(8스텝, 약 $0.1~0.3)가 실제 스텝 시간·GPU 최대 메모리·예상 비용을 재고 진행/중단을 판정한다(Q35-3, `smoke_verdict.py`).
+- Pod 요건: 컨테이너 디스크 150GB(Network Volume 없음, 최대 사용량 약 120GB), 시스템 RAM 48GB 이상(CPU 병합), 드라이버 CUDA 13.x(torch 2.16은 cu132 이상만 있다).
+  CUDA 12.x Pod뿐이면 `TORCH_INDEX=https://download.pytorch.org/whl/cu126`과 `torch==2.14.1+cu126`으로 바꾼다. 이 조합은 확인하지 않았다.
+
+### Q35-3. Pod 실행 순서 (결제 승인 후)
+
+**GPU 고르는 규칙**
+
+1. **48GB 이상 GPU 중 지금 빌릴 수 있는 것**을 고른다. 예: L40S, A6000, RTX 6000 Ada, A100, H100. 시간당 단가가 싼 것부터 시도한다.
+2. 48GB 이상이 하나도 없을 때만 RTX 4090(24GB)에 `QUANT=4bit`를 쓴다. 스크립트는 VRAM 40GB 미만에서 `QUANT=bf16`이면 setup·smoke·train 시작 전에 멈춘다.
+3. **on-demand**로 빌린다(spot 아님). 학습 중 회수되면 처음부터 다시 해야 한다.
+4. `smoke` 판정을 따른다. 진행 조건은 **예상 GPU 비용(학습만) $10 이하 그리고 최대 메모리(PyTorch reserved)가 VRAM의 85% 미만**이다.
+   - 둘 다 맞으면 `train`으로 넘어간다.
+   - 하나라도 넘으면 Pod를 terminate하고 규칙 1의 다음 GPU로 바꾼다. 그 Pod에는 받을 것이 없다.
+5. `GPU_PRICE`에는 콘솔에 표시된, 실제로 빌린 GPU의 시간당 단가를 넣는다. 기본값이 없어서 빠지면 smoke가 멈춘다.
+
+**[RunPod 콘솔]** 규칙 1의 GPU · On-Demand · 컨테이너 디스크 150GB · Network Volume 없음 · 공개 SSH. 드라이버 CUDA 13.x(setup이 확인한다).
+
+```bash
+# 노트북: 제공 데이터 원본 바이트 그대로 묶어 보낸다(외부 업로드 허용 범위: 메모리 upgrade-resource-constraints)
+tar czf /tmp/provided.tgz -C data/provided .
+scp -P <SSH 포트> /tmp/provided.tgz root@<Pod 주소>:/workspace/
+```
+
+```bash
+# Pod
+git clone <저장소> /workspace/watt-service && cd /workspace/watt-service && git checkout <이 PR 커밋>
+mkdir -p /workspace/watt-data && tar xzf /workspace/provided.tgz -C /workspace/watt-data
+export GPU_PRICE=<콘솔에 표시된 시간당 $>   # 필수. PROFILE=qwen3.5-9b-ollama·QUANT=bf16·LR=1e-4는 기본값(4090일 때만 QUANT=4bit)
+bash ai/finetune/runpod_qwen35.sh setup     # 드라이버 CUDA·VRAM 확인, venv·llama.cpp(v1.2.0 7b923e60)·베이스(revision c2022362) 준비
+export PATH=$HOME/.local/bin:$PATH          # uv를 새로 깔았으면
+bash ai/finetune/runpod_qwen35.sh data      # 제공 데이터 sha256 → e4v2 해시 4개 → rerender → 렌더 해시. 실패하면 이후 단계가 막힌다
+bash ai/finetune/runpod_qwen35.sh check     # 템플릿 50건 일치, max_seq(4736 또는 5120)
+bash ai/finetune/runpod_qwen35.sh smoke     # 8스텝 → "판정: 진행" 또는 "판정: 중단"(중단이면 terminate 후 다음 GPU). 경고 줄(빠른 경로 없음·가중치 미사용)이 있어도 멈춘다
+bash ai/finetune/runpod_qwen35.sh train     # 1 epoch(nohup). 진행: tail -f out/q35/lora/train.log
+bash ai/finetune/runpod_qwen35.sh merge     # out/q35/merged_lora + out/q35/merged_orig(원본도 같은 merge.py 경로)
+bash ai/finetune/runpod_qwen35.sh gguf      # LoRA·원본 각각 bf16 GGUF(--no-mtp) → Q4_K_M·Q8_0, arch qwen35·EOS 248046·MTP 없음 확인
+bash ai/finetune/runpod_qwen35.sh export    # out/q35/export/ 목록과 SHA256SUMS.all
+```
+
+`data` 단계는 2026-12-18 맥에서 두 프로필 모두 끝까지 돌려 통과를 확인했다(토크나이저만 둔 임시 WORK). 렌더 해시는 transformers 5.27.1 기준이다.
+
+```bash
+# 노트북: 받은 뒤 확인하고 GGUF를 Modelfile 옆에 둔다
+scp -P <SSH 포트> -r root@<Pod 주소>:/workspace/watt-service/out/q35/export ~/watt-q35-export
+(cd ~/watt-q35-export && sha256sum -c SHA256SUMS.all)
+cp ~/watt-q35-export/*.gguf ai/finetune/ollama/
+```
+
+**[RunPod 콘솔] 받은 파일의 sha256이 맞으면 Pod를 terminate한다**(stop이 아니라 terminate. 컨테이너 디스크도 함께 지워진다). HF 업로드는 사용자 승인 전에는 하지 않는다.
+
+### Q35-4. 맥 Ollama 등록·평가
+
+```bash
+D=ai/finetune/ollama
+for kind in lora orig; do for q in q4km q8; do
+  ollama create watt-qwen3.5-$kind:9b-$q-ctx8192 -f $D/watt-qwen3.5-$kind-9b-$q.Modelfile
+done; done
+ollama list | grep watt-qwen3.5-     # 공용 태그 qwen3.5:9b·qwen3.5:9b-q4_K_M은 건드리지 않는다(다른 프로젝트가 쓴다)
+```
+
+- 렌더러·파서: `RENDERER qwen3.5`·`PARSER qwen3.5`(학습 형식과 같다, Q35-1). thinking은 요청에서 끈다: `EXT_LLM_EXTRA_BODY='{"reasoning_effort": "none"}'`.
+- `presence_penalty 0`: 공식 태그 기본값 1.5와 다르다. 도구 호출은 `</parameter>` 같은 토큰을 되풀이하기 때문이다. LoRA·원본 태그는 같은 값을 쓴다.
+- 평가: `baseline-20261217`과 같은 명령으로 모델만 바꾼다. 원본 태그(`watt-qwen3.5-orig`)를 먼저 돌려, 공식 GGUF 태그(evalB 59.9%)와 비슷한지로 변환 경로를 확인한다.
+  lenient 파싱이 XML식 호출을 읽도록 `--profile qwen3.5-9b-ollama`를 준다(이전 기준선 run은 `qwen3-8b` 프로필이라 lenient가 hermes 형식만 읽었다).
+
+```bash
+export EXT_LLM_BASE_URL=http://localhost:11434/v1 EXT_LLM_TEMPERATURE=0 EXT_LLM_EXTRA_BODY='{"reasoning_effort": "none"}'
+EXT_LLM_MODEL=watt-qwen3.5-orig:9b-q4km-ctx8192 uv run python -m watt_ai.eval.plan_accuracy run --dataset synthetic \
+  --data out/finetune_e4v2_evalB --profile qwen3.5-9b-ollama --label q35-orig-q4km-evalB --limit 20 --out out/q35/orig-q4km-evalB-smoke.json
+# 접속·파서 확인(parse_sources.content가 0이어야 서버 파서가 호출을 읽은 것) 뒤 --limit을 빼고 전체, LoRA 태그도 같은 방식
+```
+
+### Q35-5. 확인하지 못한 것 (Pod에서 처음 확인)
+
+- flash-linear-attention 0.6.1(Triton) GPU 동작과 bf16 LoRA 실제 메모리·속도. `smoke` 판정(`cuda_peak_reserved_gb`/`cuda_total_gb`, 예상 비용)으로 확인한다.
+  4090 + 4bit로 갈 때는 bitsandbytes 0.51 동작도 처음 확인한다.
+- 실제 9B 가중치를 `Qwen3_5ForCausalLM`으로 읽을 때 빠지는 키가 없는지. 작은 무작위 모델에서는 missing 0이었다. `smoke` 로그에서 확인한다.
+- llama.cpp `convert_hf_to_gguf.py`가 텍스트만 다시 저장한 병합본(`Qwen3_5ForCausalLM`, `model_type qwen3_5_text`)을 변환하는지, 그 GGUF를 맥 Ollama 0.40.11이 읽는지.
+  v1.2.0 소스에 `Qwen3_5ForCausalLM` 등록과 `--no-mtp`가 있음을 읽어서 확인했다. 맥에서 작은 모델로 변환해 보는 것은 auto mode가 막아 실행하지 않았다.
+  공식 `qwen3.5:9b-q4_K_M` GGUF도 llama.cpp 형식(arch `qwen35`, MTP 없음, 비전은 별도 mmproj)이라 같은 경로가 통할 가능성이 높다.
+- 처리량·시간·비용 추정(Q35-2)은 실측이 아니다.

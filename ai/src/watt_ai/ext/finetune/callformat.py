@@ -107,6 +107,54 @@ class Mistral(Granite):
     _TAG = "[TOOL_CALLS]"
 
 
+class Qwen3Coder:
+    """Qwen3.5·Qwen3-Coder: `<tool_call>\\n<function=이름>\\n<parameter=키>\\n값\\n</parameter>\\n…</function>\\n</tool_call>`.
+
+    공식 chat template(Qwen/Qwen3.5-9B)과 같은 문자열: 문자열 값은 그대로, 객체·목록은 `tojson`, 그 밖(정수·실수·불리언)은
+    Jinja `string` 필터(= 파이썬 `str`, 불리언은 `True`). 여러 호출은 줄바꿈으로 잇는다. 서빙 파서는 vLLM·SGLang
+    `qwen3_coder`, Ollama `qwen3.5`(인자 타입은 도구 스키마로 바꾼다).
+    parse는 스키마 없이 읽는다: JSON으로 읽히면 그 값, `True`·`False`·`None`은 파이썬 값, 나머지는 문자열.
+    """
+
+    _BLOCK = re.compile(r"<tool_call>\s*<function=([^>\n]+)>\n?(.*?)</function>\s*</tool_call>", re.DOTALL)
+    _PARAM = re.compile(r"<parameter=([^>\n]+)>\n?(.*?)\n?</parameter>", re.DOTALL)
+    _LITERALS = {"True": True, "False": False, "None": None}
+
+    def _value(self, value: Any) -> str:
+        if isinstance(value, str):
+            return value
+        if isinstance(value, dict | list | tuple):
+            return tojson(value)
+        return str(value)
+
+    def render(self, calls: Sequence[CallLike]) -> str:
+        return "\n".join(
+            f"<tool_call>\n<function={c.name}>\n"
+            + "".join(f"<parameter={k}>\n{self._value(v)}\n</parameter>\n" for k, v in c.arguments.items())
+            + "</function>\n</tool_call>"
+            for c in calls
+        )
+
+    def _read(self, text: str) -> Any:
+        if text in self._LITERALS:
+            return self._LITERALS[text]
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError:
+            return text
+
+    def parse(self, content: str) -> Parsed | None:
+        body = _THINK.sub("", content)
+        blocks = self._BLOCK.findall(body)
+        if not blocks:
+            if "<tool_call>" in body:
+                raise ValueError("<tool_call> 안에 <function=…></function>이 없다")
+            return None
+        return [
+            (name.strip(), {k.strip(): self._read(v) for k, v in self._PARAM.findall(inner)}) for name, inner in blocks
+        ]
+
+
 class Gemma4:
     """Gemma 4: `<|tool_call>call:이름{키:값,…}<tool_call|>`. 문자열은 `<|"|>`로 감싸고 숫자·불리언은 그대로."""
 
@@ -190,4 +238,5 @@ CALL_FORMATS: dict[str, CallFormat] = {
     "granite": Granite(),
     "mistral": Mistral(),
     "gemma4": Gemma4(),
+    "qwen3_coder": Qwen3Coder(),
 }
