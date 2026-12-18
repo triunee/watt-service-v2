@@ -1,1 +1,1 @@
-"""WATT? AI 영역. core=채점 경로, ext=확장(RAG 등), eval=평가 도구."""
+"""WATT? AI 영역. core=커널(계산 연결·검증), ext=확장, eval=평가 도구. 흐름 제어는 agent(예정, DEC-20261218-01)."""

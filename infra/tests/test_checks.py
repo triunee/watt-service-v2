@@ -53,6 +53,11 @@ def test_allowed_direction_passes(arch):
     "body",
     [
         "import chromadb\n",
+        "from langchain_core.messages import HumanMessage\n",
+        "from langchain_openai import ChatOpenAI\n",
+        "from langgraph.graph import StateGraph\n",
+        "import fastapi\n",
+        "from watt_ai import agent\n",
         "from sentence_transformers import SentenceTransformer\n",
         "import psycopg\n",
         "from watt_ai import ext\n",
@@ -60,10 +65,17 @@ def test_allowed_direction_passes(arch):
         "__import__('faiss')\n",
     ],
 )
-def test_grading_path_forbidden_imports(arch, body):
+def test_kernel_forbidden_imports(arch, body):
     module, roots = arch
     path = _write(roots["watt_ai"], "watt_ai/core/x.py", body)
-    assert any("[grading]" in m for m in _messages(module, path))
+    assert any("[kernel]" in m for m in _messages(module, path))
+
+
+def test_agent_may_use_langgraph_and_kernel(arch):
+    module, roots = arch
+    body = "from langchain_openai import ChatOpenAI\nfrom langgraph.graph import StateGraph\nfrom watt_ai.core import answers\n"
+    path = _write(roots["watt_ai"], "watt_ai/agent/graph.py", body)
+    assert _messages(module, path) == []
 
 
 def test_extension_path_may_use_rag_libraries(arch):
@@ -72,10 +84,11 @@ def test_extension_path_may_use_rag_libraries(arch):
     assert _messages(module, path) == []
 
 
+@pytest.mark.parametrize("relative", ["watt_ai/core/config.py", "watt_ai/agent/graph.py"])
 @pytest.mark.parametrize("literal", ["http://localhost:11434", "host.docker.internal:11434", "https://api.x.com/v1"])
-def test_grading_path_rejects_hardcoded_endpoints(arch, literal):
+def test_hardcoded_endpoints_are_rejected(arch, relative, literal):
     module, roots = arch
-    path = _write(roots["watt_ai"], "watt_ai/core/config.py", f"BASE = {literal!r}\n")
+    path = _write(roots["watt_ai"], relative, f"BASE = {literal!r}\n")
     assert any("하드코딩" in m for m in _messages(module, path))
 
 
@@ -123,7 +136,16 @@ def test_module_size_limit(arch, monkeypatch):
     assert _messages(module, small) == []
 
 
-def test_grading_path_cannot_reference_expected_values(arch):
+@pytest.mark.parametrize("relative", ["watt_ai/core/x.py", "watt_ai/agent/x.py"])
+def test_answering_code_cannot_reference_expected_values(arch, relative):
     module, roots = arch
-    path = _write(roots["watt_ai"], "watt_ai/core/x.py", "PATH = 'ai/eval_expected/public.json'\n")
-    assert any("[grading]" in m for m in _messages(module, path))
+    path = _write(roots["watt_ai"], relative, "PATH = 'ai/eval_expected/public.json'\n")
+    assert any("[literal]" in m for m in _messages(module, path))
+
+
+def test_batch_entrypoint_is_checked_for_literals_only(arch, tmp_path, monkeypatch):
+    module, _ = arch
+    path = _write(tmp_path, "run_batch.py", "from watt_ai.agent import cli\nBASE = 'http://localhost:11434/v1'\n")
+    monkeypatch.setattr(module, "ENTRYPOINTS", {path.resolve(): "run_batch"})
+    messages = _messages(module, path)
+    assert [m.split("]")[0] for m in messages] == ["[literal"]

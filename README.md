@@ -39,7 +39,8 @@ flowchart LR
 
 ## 결과
 
-팀 자체 채점기(`make score`) 기준, 제공된 필수 시나리오 13건 결과입니다(2026-11-04, RTX 4060 Laptop 8GB, Ollama).
+[`poc-final`](https://github.com/triunee/watt-service-v2/tree/poc-final) 태그(팀 PoC) 기준 결과입니다. 그 뒤 개인 작업은 반영하지 않았습니다.
+팀 자체 채점기(`make score`)로 제공된 필수 시나리오 13건을 쟀습니다(2026-11-04, RTX 4060 Laptop 8GB, Ollama).
 
 | 항목 | 결과 |
 |---|---|

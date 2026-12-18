@@ -13,7 +13,7 @@ argument-hint: "[비교 기준 브랜치, 기본 origin/main]"
 3. 파이썬 영역(contracts·data·ai·be)이 바뀌었으면:
    - `uv run ruff check .` 와 `uv run ruff format --check .`
    - 바뀐 영역의 `uv run pytest <영역>/tests`. contracts가 바뀌었으면 전체 `uv run pytest`.
-4. 채점 경로(`run_batch.py`, `ai/src/watt_ai/core/`, `data/src/watt_data/query/`, `data/src/watt_data/paths.py`, `contracts/`)가 바뀌었으면:
+4. 커널·흐름 제어(`run_batch.py`, `ai/src/watt_ai/core/`, `ai/src/watt_ai/agent/`, `data/src/watt_data/query/`, `data/src/watt_data/paths.py`, `contracts/`)가 바뀌었으면:
    - 제공 원본이 있으면 `uv run python -m watt_ai.eval.run_public --report out/public-$(date +%H%M%S).json` 을 돌리고 status 분포·오류 수·누출 검사 결과를 적는다. 원본이 없으면 "미실행(원본 없음)"으로 적는다.
 5. fe가 바뀌었으면 `npm --prefix fe run lint` 와 `npm --prefix fe run build`.
 

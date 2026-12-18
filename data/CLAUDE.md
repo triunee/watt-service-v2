@@ -1,12 +1,12 @@
 # data/ — watt_data (담당: Data)
 
-> 권장 모델: `query/`·`paths.py`(채점 경로)·caveat 판정은 **Opus**, `evidence/`·`db/` 절차 실행과 문서는 Sonnet.
+> 권장 모델: `query/`·`paths.py`(커널)·caveat 판정은 **Opus**, `evidence/`·`db/` 절차 실행과 문서는 Sonnet.
 
 제공 데이터를 읽고, 계산하고, 근거를 남기는 영역. **import 가능: `watt_contracts`만.**
 
 ## 구조
 
-| 위치 | 채점 경로 | 내용 |
+| 위치 | 커널 | 내용 |
 |---|---|---|
 | `src/watt_data/paths.py` | O | 제공 파일 위치(`WATT_DATA_DIR`) 해석, 00~04 접두어로 파일 찾기, SHA-256 확인 |
 | `src/watt_data/query/` | O | 조회·계산 함수(합계·평균·순위·월별·이용률·정산 추정·기상). 결과 = 값 + 근거(filter·columns·row_count) + caveat |
