@@ -1045,17 +1045,17 @@ cd merged_mistral && python3 -c "import json,hashlib,pathlib; m=json.load(open('
 
 사용자 결정(2026-12-18): 최종 서비스 모델은 직접 학습한 Qwen3.5-9B LoRA, 팀 Mistral-Nemo 12B LoRA(맥 Ollama Q4_K_M: evalB 인자 완전 일치 96.1%,
 변형 240건 100%, 평균 응답 약 5초)는 넘어야 할 기준선이다. 1차 합격 목표: evalB 인자 96.1% 이상, 변형 240건 100%, 맥 응답시간 Mistral의 1.5배 이하.
-1차 학습 데이터는 단일 턴 e4v2(3-E4)만 쓴다(멀티턴은 2차). **아래는 준비만 했고 Pod를 만들거나 돈을 쓰지 않았다.** 실행 전에 사용자 결정 3개(Q35-0)가 필요하다.
+1차 학습 데이터는 단일 턴 e4v2(3-E4)만 쓴다(멀티턴은 2차). **아래는 준비만 했고 Pod를 만들거나 돈을 쓰지 않았다.** 실행 전에 RunPod 결제 승인(Q35-0)이 필요하다.
 `out/finetune_e4v2_evalC`는 최종 보고용 봉인 평가셋이다. 이 절차 어디에서도 열거나 실행하지 않는다.
 
-### Q35-0. 실행 전 사용자 결정
+### Q35-0. 사용자 결정 (2026-12-18)
 
-| 결정 | 선택지 | 준비한 기본값 |
+| 결정 | 결과 | 스크립트 기본값 |
 |---|---|---|
-| RunPod 결제 승인 | — | 승인 전 Pod 생성 금지 |
-| 학습 방식·GPU | A. QLoRA(4bit) RTX 4090 24GB / B. bf16 LoRA 48GB급(L40S·A6000) / B'. bf16 LoRA H100 | 미정(아래 비교표) |
-| lr | 1e-4(팀 Mistral과 같음) / 2e-4(QLoRA 논문 계열 관례) | 미정 |
-| 학습 프로필 | `qwen3.5-9b-ollama`(맥 Ollama 프롬프트와 같게) / `qwen3.5-9b`(HF 템플릿 그대로, vLLM 서빙과 같게) | `qwen3.5-9b-ollama` 권장(Q35-1) |
+| RunPod 결제 승인 | **미정** — 승인 전 Pod 생성 금지 | — |
+| 학습 방식·GPU | B. bf16 LoRA, 48GB 이상 GPU(고르는 규칙 Q35-3). 48GB 이상이 하나도 없을 때만 A(4090 + QLoRA) | `QUANT=bf16` |
+| lr | 1e-4(팀 Mistral과 같음). 2e-4는 쓰지 않음 | `LR=1e-4` |
+| 학습 프로필 | `qwen3.5-9b-ollama`(맥 Ollama 프롬프트와 같게, Q35-1) | `PROFILE=qwen3.5-9b-ollama` |
 
 나머지 학습 설정은 팀 Mistral LoRA 기록을 따른다: r 16, alpha 32, dropout 0.05, 1 epoch, 유효 배치 16(배치 1 × 누적 16, Mistral 4 × 4와 같은 297스텝),
 cosine, warmup 3%. LoRA 대상은 텍스트 층의 전체 어텐션 `q/k/v/o_proj`, 선형 어텐션(Gated DeltaNet) `in_proj_qkv·in_proj_z·out_proj`, MLP `gate/up/down_proj`다.
@@ -1077,7 +1077,7 @@ cosine, warmup 3%. LoRA 대상은 텍스트 층의 전체 어텐션 `q/k/v/o_pro
 그래서 프로필이 둘이다. 최종 서빙과 합격 기준 측정이 맥 Ollama라 1차는 `qwen3.5-9b-ollama`를 권한다. 팀 Mistral LoRA는 HF 형식으로 학습하고 Ollama로 서빙해
 같은 종류의 어긋남이 있었다(GPU vLLM 97.9% → 맥 Ollama Q4_K_M 96.1%, 양자화와 섞여 있어 원인은 나누지 못한다).
 
-### Q35-2. 학습 방식 비교 (추정, Pod `smoke` 단계로 실측해 확정)
+### Q35-2. 학습 방식 비교 (추정, Pod `smoke` 단계로 실측해 확정. 결정: B, Q35-0)
 
 메모리(배치 1, max_seq 4,736, gradient checkpointing). 9B 중 임베딩·lm_head가 각각 약 10억 파라미터(어휘 248,320 × 4,096)라 로짓이 크다.
 
@@ -1107,13 +1107,23 @@ cosine, warmup 3%. LoRA 대상은 텍스트 층의 전체 어텐션 `q/k/v/o_pro
 
 - 부대 작업 = 설치(약 15분)·베이스 내려받기(19GB)·데이터 생성·점검(약 15분)·smoke(약 10~15분)·병합 2회(CPU, 약 20분)·GGUF 변환과 양자화 4개(약 25분)·맥으로 내려받기(GGUF 약 30GB, 회선에 따라 10~60분).
 - A는 단가가 싸지만 오래 걸려 총비용이 B보다 낮지 않을 수 있다. 시간이 길수록 중간 실패(디스크·Pod 회수)의 비용도 커진다.
-- 어느 쪽이든 `smoke` 단계(8스텝, 약 $0.1~0.3)에서 실제 스텝 시간·GPU 최대 메모리·예상 비용을 출력한다. 추정과 크게 다르면 거기서 멈추고 다시 정한다.
+- 어느 쪽이든 `smoke` 단계(8스텝, 약 $0.1~0.3)가 실제 스텝 시간·GPU 최대 메모리·예상 비용을 재고 진행/중단을 판정한다(Q35-3, `smoke_verdict.py`).
 - Pod 요건: 컨테이너 디스크 150GB(Network Volume 없음, 최대 사용량 약 120GB), 시스템 RAM 48GB 이상(CPU 병합), 드라이버 CUDA 13.x(torch 2.16은 cu132 이상만 있다).
   CUDA 12.x Pod뿐이면 `TORCH_INDEX=https://download.pytorch.org/whl/cu126`과 `torch==2.14.1+cu126`으로 바꾼다. 이 조합은 확인하지 않았다.
 
 ### Q35-3. Pod 실행 순서 (결제 승인 후)
 
-**[RunPod 콘솔]** RTX 4090 · Community Cloud · 컨테이너 디스크 150GB · Network Volume 없음 · 공개 SSH. B를 고르면 GPU만 바꾸고 아래 `QUANT=bf16`을 쓴다.
+**GPU 고르는 규칙**
+
+1. **48GB 이상 GPU 중 지금 빌릴 수 있는 것**을 고른다. 예: L40S, A6000, RTX 6000 Ada, A100, H100. 시간당 단가가 싼 것부터 시도한다.
+2. 48GB 이상이 하나도 없을 때만 RTX 4090(24GB)에 `QUANT=4bit`를 쓴다. 스크립트는 VRAM 40GB 미만에서 `QUANT=bf16`이면 setup·smoke·train 시작 전에 멈춘다.
+3. **on-demand**로 빌린다(spot 아님). 학습 중 회수되면 처음부터 다시 해야 한다.
+4. `smoke` 판정을 따른다. 진행 조건은 **예상 GPU 비용(학습만) $10 이하 그리고 최대 메모리(PyTorch reserved)가 VRAM의 85% 미만**이다.
+   - 둘 다 맞으면 `train`으로 넘어간다.
+   - 하나라도 넘으면 Pod를 terminate하고 규칙 1의 다음 GPU로 바꾼다. 그 Pod에는 받을 것이 없다.
+5. `GPU_PRICE`에는 콘솔에 표시된, 실제로 빌린 GPU의 시간당 단가를 넣는다. 기본값이 없어서 빠지면 smoke가 멈춘다.
+
+**[RunPod 콘솔]** 규칙 1의 GPU · On-Demand · 컨테이너 디스크 150GB · Network Volume 없음 · 공개 SSH. 드라이버 CUDA 13.x(setup이 확인한다).
 
 ```bash
 # 노트북: 제공 데이터 원본 바이트 그대로 묶어 보낸다(외부 업로드 허용 범위: 메모리 upgrade-resource-constraints)
@@ -1125,12 +1135,12 @@ scp -P <SSH 포트> /tmp/provided.tgz root@<Pod 주소>:/workspace/
 # Pod
 git clone <저장소> /workspace/watt-service && cd /workspace/watt-service && git checkout <이 PR 커밋>
 mkdir -p /workspace/watt-data && tar xzf /workspace/provided.tgz -C /workspace/watt-data
-export PROFILE=qwen3.5-9b-ollama QUANT=4bit LR=<1e-4|2e-4> GPU_PRICE=<공식 시간당 단가>
-bash ai/finetune/runpod_qwen35.sh setup     # 드라이버 CUDA·GPU·디스크 출력, venv·llama.cpp(v1.2.0 7b923e60)·베이스(revision c2022362) 준비
+export GPU_PRICE=<콘솔에 표시된 시간당 $>   # 필수. PROFILE=qwen3.5-9b-ollama·QUANT=bf16·LR=1e-4는 기본값(4090일 때만 QUANT=4bit)
+bash ai/finetune/runpod_qwen35.sh setup     # 드라이버 CUDA·VRAM 확인, venv·llama.cpp(v1.2.0 7b923e60)·베이스(revision c2022362) 준비
 export PATH=$HOME/.local/bin:$PATH          # uv를 새로 깔았으면
 bash ai/finetune/runpod_qwen35.sh data      # 제공 데이터 sha256 → e4v2 해시 4개 → rerender → 렌더 해시. 실패하면 이후 단계가 막힌다
 bash ai/finetune/runpod_qwen35.sh check     # 템플릿 50건 일치, max_seq(4736 또는 5120)
-bash ai/finetune/runpod_qwen35.sh smoke     # 8스텝: s/step·cuda_peak_gb·예상 시간·비용. 경고 줄(빠른 경로 없음·가중치 미사용)이 있으면 멈춘다
+bash ai/finetune/runpod_qwen35.sh smoke     # 8스텝 → "판정: 진행" 또는 "판정: 중단"(중단이면 terminate 후 다음 GPU). 경고 줄(빠른 경로 없음·가중치 미사용)이 있어도 멈춘다
 bash ai/finetune/runpod_qwen35.sh train     # 1 epoch(nohup). 진행: tail -f out/q35/lora/train.log
 bash ai/finetune/runpod_qwen35.sh merge     # out/q35/merged_lora + out/q35/merged_orig(원본도 같은 merge.py 경로)
 bash ai/finetune/runpod_qwen35.sh gguf      # LoRA·원본 각각 bf16 GGUF(--no-mtp) → Q4_K_M·Q8_0, arch qwen35·EOS 248046·MTP 없음 확인
@@ -1172,7 +1182,8 @@ EXT_LLM_MODEL=watt-qwen3.5-orig:9b-q4km-ctx8192 uv run python -m watt_ai.eval.pl
 
 ### Q35-5. 확인하지 못한 것 (Pod에서 처음 확인)
 
-- 4090에서 bitsandbytes 0.51 4bit + flash-linear-attention 0.6.1(Triton) 동작과 실제 메모리. `smoke`의 `cuda_peak_gb`로 확인한다. OOM이면 B로 바꾼다.
+- flash-linear-attention 0.6.1(Triton) GPU 동작과 bf16 LoRA 실제 메모리·속도. `smoke` 판정(`cuda_peak_reserved_gb`/`cuda_total_gb`, 예상 비용)으로 확인한다.
+  4090 + 4bit로 갈 때는 bitsandbytes 0.51 동작도 처음 확인한다.
 - 실제 9B 가중치를 `Qwen3_5ForCausalLM`으로 읽을 때 빠지는 키가 없는지. 작은 무작위 모델에서는 missing 0이었다. `smoke` 로그에서 확인한다.
 - llama.cpp `convert_hf_to_gguf.py`가 텍스트만 다시 저장한 병합본(`Qwen3_5ForCausalLM`, `model_type qwen3_5_text`)을 변환하는지, 그 GGUF를 맥 Ollama 0.40.11이 읽는지.
   v1.2.0 소스에 `Qwen3_5ForCausalLM` 등록과 `--no-mtp`가 있음을 읽어서 확인했다. 맥에서 작은 모델로 변환해 보는 것은 auto mode가 막아 실행하지 않았다.

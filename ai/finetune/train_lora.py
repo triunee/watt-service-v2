@@ -272,6 +272,12 @@ def main(argv: list[str] | None = None) -> int:
         "train_runtime_s": result.metrics.get("train_runtime"),
         "max_steps": args.max_steps,
         "cuda_peak_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2) if torch.cuda.is_available() else None,
+        "cuda_peak_reserved_gb": round(torch.cuda.max_memory_reserved() / 2**30, 2)
+        if torch.cuda.is_available()
+        else None,
+        "cuda_total_gb": round(torch.cuda.get_device_properties(0).total_memory / 2**30, 2)
+        if torch.cuda.is_available()
+        else None,
         "eval": {} if smoke else trainer.evaluate(),
     }
     (args.out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")

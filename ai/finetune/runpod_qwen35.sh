@@ -5,18 +5,20 @@
 #   setup   apt·uv·학습 venv·llama.cpp(고정 커밋) 빌드·베이스 모델(고정 revision) 내려받기
 #   data    제공 데이터 sha256 → e4v2 생성 → 해시 4개 → rerender → 렌더 해시 확인(.hash_ok)
 #   check   train_lora --check-only(템플릿 50건·길이)
-#   smoke   8스텝만 학습: 스텝 시간·GPU 최대 메모리 → 전체 시간·비용 추정(여기서 멈추고 판단)
+#   smoke   8스텝만 학습 → smoke_verdict.py 판정(예상 GPU 비용 ≤ $10 그리고 최대 메모리 < VRAM 85%면 진행, 아니면 terminate 후 다음 GPU)
 #   train   1 epoch 학습(nohup, 로그 out/q35/lora/train.log)
 #   merge   LoRA 병합본 + 원본 재저장(같은 merge.py 경로)
 #   gguf    두 폴더 모두 convert_hf_to_gguf(bf16, --no-mtp) → llama-quantize Q4_K_M·Q8_0 → EOS 확인 → sha256
 #   export  내려받을 파일 목록·sha256(out/q35/export/SHA256SUMS). 받은 뒤 Pod는 terminate
 #
-# 바꿀 수 있는 값(환경변수): PROFILE(qwen3.5-9b-ollama | qwen3.5-9b), QUANT(4bit | bf16), LR(1e-4 | 2e-4), WORK(/workspace)
+# 바꿀 수 있는 값(환경변수): PROFILE(qwen3.5-9b-ollama | qwen3.5-9b), QUANT(bf16 | 4bit), LR(1e-4 | 2e-4), WORK(/workspace)
+#   기본값 = 2026-12-18 사용자 결정: bf16 LoRA(48GB 이상 GPU), qwen3.5-9b-ollama, lr 1e-4. 48GB 이상이 없을 때만 4090 + QUANT=4bit
+#   GPU_PRICE(필수, smoke): 실제로 빌린 GPU의 시간당 단가($). 기본값 없음
 # HF 토큰·접속정보는 이 파일에 쓰지 않는다. 업로드(HF push)는 하지 않는다.
 set -euo pipefail
 
 PROFILE=${PROFILE:-qwen3.5-9b-ollama}
-QUANT=${QUANT:-4bit}
+QUANT=${QUANT:-bf16}
 LR=${LR:-1e-4}
 WORK=${WORK:-/workspace}
 QWEN_REV=c202236235762e1c871ad0ccb60c8ee5ba337b9a        # Qwen/Qwen3.5-9B, 2026-12-18 확인
@@ -36,6 +38,15 @@ export WATT_DATA_DIR=${WATT_DATA_DIR:-$WORK/watt-data}
 
 die() { echo "멈춤: $*" >&2; exit 1; }
 need_hash_ok() { [ -f "$DATA/.hash_ok" ] || die "$DATA/.hash_ok 없음 — data 단계가 통과해야 한다"; }
+# bf16 LoRA는 약 28~32GB를 쓴다(RUNBOOK Q35-2). 40GB 미만 GPU면 시작 전에 멈춘다
+need_vram() {
+  local mib
+  mib=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | head -1 | tr -d ' ')
+  echo "GPU 메모리 ${mib} MiB, QUANT=$QUANT"
+  if [ "$QUANT" = bf16 ] && [ "${mib:-0}" -lt 40960 ]; then
+    die "VRAM ${mib} MiB < 40GB인데 QUANT=bf16 — 48GB 이상 GPU를 쓰거나 QUANT=4bit"
+  fi
+}
 
 case "$QUANT" in
   4bit) TRAIN_FLAGS=(--load-in-4bit --batch-size 1 --grad-accum 16) ;;  # 4090 24GB. 유효 배치 16 = 팀 Mistral(4×4)과 같은 스텝 수
@@ -59,6 +70,7 @@ step_setup() {
   local cuda
   cuda=$(nvidia-smi | sed -n 's/.*CUDA Version: \([0-9]*\)\..*/\1/p' | head -1)
   [ "${cuda:-0}" -ge 13 ] || die "드라이버 CUDA ${cuda:-?} < 13 — torch 2.16은 cu132 이상만 있다(다른 Pod를 고르거나 RUNBOOK 대안)"
+  need_vram
   nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader
   df -h "$WORK" | tail -1
   apt-get update -qq && apt-get install -y -qq git cmake build-essential ninja-build >/dev/null
@@ -97,24 +109,19 @@ SUMS
 step_check() { need_hash_ok; "$PY" "${TRAIN_ARGS[@]}" --out "$OUT/check" --check-only; }
 
 step_smoke() {
-  need_hash_ok
+  [ -n "${GPU_PRICE:-}" ] || die "GPU_PRICE가 없다 — 실제로 빌린 GPU의 시간당 단가($)를 넣는다(예: GPU_PRICE=0.86)"
+  need_hash_ok; need_vram
   "$PY" "${TRAIN_ARGS[@]}" --out "$OUT/smoke" --max-steps 8 2>&1 | tee "$OUT/smoke.log"
-  "$PY" - "$OUT/smoke/manifest.json" "${GPU_PRICE:-0.34}" <<'PY'
-import json, sys
-m = json.load(open(sys.argv[1])); price = float(sys.argv[2])
-per_step = m["train_runtime_s"] / m["max_steps"]
-steps = -(-4739 // 16)  # 학습 샘플 4739, 유효 배치 16
-hours = per_step * steps / 3600
-print(json.dumps({"s_per_step": round(per_step, 1), "full_steps": steps, "train_hours": round(hours, 2),
-                  "cuda_peak_gb": m["cuda_peak_gb"], "gpu_cost_usd": round(hours * price, 2),
-                  "note": "학습만. 설치·병합·GGUF·내려받기 시간은 RUNBOOK 표"}, ensure_ascii=False))
-PY
   grep -E "falling back to its reference PyTorch|were not used|newly initialized" "$OUT/smoke.log" \
     && echo "경고 확인: 위 줄이 있으면 빠른 경로·가중치 로딩을 먼저 고친다" || true
+  local rc=0
+  "$PY" ai/finetune/smoke_verdict.py "$OUT/smoke/manifest.json" --price "$GPU_PRICE" || rc=$?
+  [ "$rc" -eq 3 ] && die "smoke 판정 중단 — export할 것 없이 Pod를 terminate하고 다음 GPU로(RUNBOOK Q35-3)"
+  [ "$rc" -eq 0 ] || die "smoke 판정 실패(종료 코드 $rc)"
 }
 
 step_train() {
-  need_hash_ok
+  need_hash_ok; need_vram
   mkdir -p "$OUT/lora"
   PYTHONUNBUFFERED=1 nohup "$PY" "${TRAIN_ARGS[@]}" --out "$OUT/lora" > "$OUT/lora/train.log" 2>&1 &
   echo $! > "$OUT/lora/train.pid"; echo "학습 시작 pid $(cat "$OUT/lora/train.pid"), 로그 $OUT/lora/train.log"
@@ -164,5 +171,5 @@ step_export() {
 mkdir -p "$OUT"
 case "${1:-}" in
   setup|data|check|smoke|train|merge|gguf|export) "step_$1" ;;
-  *) sed -n '2,14p' "$0"; exit 2 ;;
+  *) sed -n '2,16p' "$0"; exit 2 ;;
 esac
