@@ -52,3 +52,13 @@ def test_exclusion_is_applied(tmp_path, monkeypatch):
     assert code == 0
     assert summary["exclusion"]["overlap_after"] == {"turns": 0}
     assert summary["exclusion"]["rejected_candidates"] >= 1
+
+
+def test_previous_multiturn_set_can_be_excluded(tmp_path, monkeypatch):
+    _, first = _run(tmp_path, monkeypatch)
+    old = (first / cli.OUTPUT).rename(tmp_path / "old.jsonl")
+    openings = {json.loads(line)["turns"][0]["user"] for line in old.read_text(encoding="utf-8").splitlines()}
+    code, out = _run(tmp_path, monkeypatch, "--exclude-questions", str(old))
+    rows = [json.loads(line) for line in (out / cli.OUTPUT).read_text(encoding="utf-8").splitlines()]
+    assert code == 0 and len(rows) == 6 * 8
+    assert not openings & {r["turns"][0]["user"] for r in rows}
