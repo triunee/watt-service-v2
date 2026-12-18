@@ -48,6 +48,10 @@ PERIOD_CHANGE = _frames(
 METRIC_CHANGE = _frames(
     "met", "{m_topic}?", "그럼 {m_topic}?", "{m_toward} 보여줘", "@거기 {m_topic}?", "@그 설비 {m_topic} 어때?"
 )
+# 두 칸 동시 변경: 나머지 한 칸만 앞 턴에서 물려받는다
+TWO_FACILITY_PERIOD = _frames("twofp", "{t} {p_topic}?", "그럼 {p} {t_topic}?", "{t} {p} 기준으로 보여줘")
+TWO_FACILITY_METRIC = _frames("twofm", "{t} {m_topic}?", "그럼 {t} {m_topic} 어때?", "{t} {m} 보여줘")
+TWO_PERIOD_METRIC = _frames("twopm", "{p} {m_topic}?", "그럼 {p} {m_topic} 어때?", "@거기 {p} {m_topic}?")
 COMPARE_FACILITY = _frames("cmpf", "{t_with} 비교하면?", "{t}하고도 비교해줘")
 # 앞 기간과 비교: 달력 기간 종류마다 "바로 앞" 표현, 그리고 1년 전 같은 기간
 COMPARE_PREVIOUS = {
@@ -74,6 +78,9 @@ ALL_FRAMES: tuple[Frame, ...] = (
     *FACILITY_CHANGE,
     *PERIOD_CHANGE,
     *METRIC_CHANGE,
+    *TWO_FACILITY_PERIOD,
+    *TWO_FACILITY_METRIC,
+    *TWO_PERIOD_METRIC,
     *COMPARE_FACILITY,
     *(f for group in COMPARE_PREVIOUS.values() for f in group),
     *COMPARE_YEAR_AGO,
