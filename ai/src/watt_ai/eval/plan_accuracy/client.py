@@ -25,6 +25,16 @@ class PlanClient(Protocol):
     def plan(self, system: str, question: str, tools: Sequence[dict[str, Any]]) -> Prediction: ...
 
 
+class ChatClient(Protocol):
+    """대화 메시지를 통째로 받는 호출(멀티턴 평가용)."""
+
+    def complete(self, messages: Sequence[dict[str, Any]], tools: Sequence[dict[str, Any]]) -> Prediction: ...
+
+
+def single_turn(system: str, question: str) -> list[dict[str, Any]]:
+    return [{"role": "system", "content": system}, {"role": "user", "content": question}]
+
+
 def _arguments(raw: Any) -> dict[str, Any]:
     value = json.loads(raw) if isinstance(raw, str) else raw
     if not isinstance(value, dict):
@@ -81,10 +91,10 @@ class OpenAIToolClient:
             settings.extra_body, thinking=thinking, profile=self.profile
         )
 
-    def payload(self, system: str, question: str, tools: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    def payload(self, messages: Sequence[dict[str, Any]], tools: Sequence[dict[str, Any]]) -> dict[str, Any]:
         return {
             "model": self._settings.model,
-            "messages": [{"role": "system", "content": system}, {"role": "user", "content": question}],
+            "messages": list(messages),
             "tools": list(tools),
             "tool_choice": "auto",
             "temperature": self._settings.temperature,
@@ -94,7 +104,10 @@ class OpenAIToolClient:
         }
 
     def plan(self, system: str, question: str, tools: Sequence[dict[str, Any]]) -> Prediction:
-        body = json.dumps(self.payload(system, question, tools), ensure_ascii=False).encode("utf-8")
+        return self.complete(single_turn(system, question), tools)
+
+    def complete(self, messages: Sequence[dict[str, Any]], tools: Sequence[dict[str, Any]]) -> Prediction:
+        body = json.dumps(self.payload(messages, tools), ensure_ascii=False).encode("utf-8")
         headers = {"Content-Type": "application/json"}
         if self._settings.api_key:
             headers["Authorization"] = f"Bearer {self._settings.api_key}"

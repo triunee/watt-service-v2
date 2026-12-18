@@ -58,7 +58,7 @@ def redact_endpoint(url: str) -> str:
     return urlunsplit((parts.scheme, netloc, parts.path, "", ""))
 
 
-def _git_commit() -> str:
+def git_commit() -> str:
     try:
         return subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
@@ -92,7 +92,7 @@ def _result(rows: Sequence[dict[str, Any]], meta: dict[str, Any]) -> dict[str, A
     return {
         "schema": SCHEMA,
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "git_commit": _git_commit(),
+        "git_commit": git_commit(),
         **meta,
         "normalization": {"version": normalize.VERSION, "rules": list(normalize.RULES)},
         "criteria": {"primary": PRIMARY, **CRITERIA_TEXT},

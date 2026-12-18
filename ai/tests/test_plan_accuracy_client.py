@@ -133,3 +133,11 @@ def test_conflicting_profile_template_kwargs_in_extra_body_stops(server):
     env["EXT_LLM_EXTRA_BODY"] = '{"chat_template_kwargs": {"date_string": "01 Jan 2026"}}'
     with pytest.raises(ValueError, match="date_string"):
         OpenAIToolClient(ext_llm_settings(env), thinking=False, profile=load_profile("llama31-8b"))
+
+
+def test_complete_sends_conversation_messages_as_is(server):
+    _Fake.reply = {"choices": [{"message": {"content": "어느 설비요?"}}]}
+    messages = [{"role": r, "content": r} for r in ("system", "user", "assistant", "user")]
+    prediction = _client(server).complete(messages, [{"t": 1}])
+    assert _Fake.received[0]["body"]["messages"] == messages
+    assert prediction.parse_source == "none" and prediction.content == "어느 설비요?"

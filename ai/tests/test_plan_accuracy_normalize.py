@@ -73,3 +73,11 @@ def test_malformed_arguments_are_schema_errors(pa_norm, args):
 def test_rules_are_recorded_with_a_version():
     assert normalize.VERSION == "norm_v1"
     assert len(normalize.RULES) == 7
+
+
+@pytest.mark.parametrize("value", [[1, "가"], 3, True])
+def test_odd_types_do_not_stop_scoring(pa_norm, value):
+    """모델이 목록에 자료형을 섞거나 목록이 아닌 값을 내도 멈추지 않고 오답으로 센다."""
+    assert pa_norm.key(gen(facility_ids=value)) != pa_norm.key(gen())
+    assert normalize.ordered(["나", "가"]) == ["가", "나"]
+    assert sorted(map(repr, normalize.ordered([1, "가"]))) == sorted(map(repr, [1, "가"]))

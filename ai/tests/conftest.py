@@ -1,10 +1,25 @@
 """ai 테스트 공용 fixture. plan_accuracy: 합성 설비표 + registry 선언(제공 데이터 없이 동작)."""
 
+import importlib.util
+import sys
+from pathlib import Path
+
 import pytest
 
 from watt_ai.eval.plan_accuracy.normalize import Normalizer
 from watt_data.query import registry
 from watt_data.query.selection import FacilityInfo
+
+
+def _load_helper(name: str) -> None:
+    """importlib 방식은 tests 폴더를 경로에 넣지 않으므로 공용 가짜 모듈을 이름으로 등록한다."""
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(f"{name}.py"))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+
+
+_load_helper("multiturn_fakes")
 
 
 @pytest.fixture(scope="session")
