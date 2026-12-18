@@ -62,6 +62,18 @@ def test_load_reads_both_record_shapes_and_hashes(tmp_path):
     assert all(len(s.sha256) == 64 for s in exclusion.sources)
 
 
+def test_multiturn_records_exclude_only_standalone_questions(tmp_path):
+    turns = [("첫 질문", "explicit"), ("그럼 저건?", "inherit"), ("다른 질문", "explicit"), ("거기는?", "clarify")]
+    record = {"turns": [{"user": u, "expect": {"resolution": r}} for u, r in turns]}
+    (tmp_path / "mt.jsonl").write_text(json.dumps(record, ensure_ascii=False) + "\n", encoding="utf-8")
+    exclusion = load_exclusion([tmp_path / "mt.jsonl"])
+    assert exclusion.questions == {"첫 질문", "다른 질문"}
+    assert [s.questions for s in exclusion.sources] == [2]
+    summary = exclusion.summary({"turns": ["새 질문", "거기는?", "거기는?"]})
+    assert summary["overlap_after"] == {"turns": 0}
+    assert summary["followups"] == {"sentences": 2, "shared_not_excluded": {"turns": 2}}
+
+
 def test_wrap_keeps_existing_reject_and_counts_only_exclusions():
     exclusion = Exclusion(frozenset({"제외"}), ())
     reject = exclusion.wrap(lambda q: q == "공개")

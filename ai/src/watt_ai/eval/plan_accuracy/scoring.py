@@ -19,7 +19,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from .normalize import Normalizer
+from .normalize import Normalizer, ordered
 from .types import EvalItem, Prediction
 
 REFUSE = "refuse"
@@ -65,7 +65,7 @@ def _arg_mismatch(calls, expected, normalizer: Normalizer) -> tuple[str, ...]:
     """도구 이름이 같은 호출끼리 짝지어(정규형이 같은 짝은 먼저 뺀다) 값이 다른 인자 이름을 모은다."""
     predicted = Counter(map(normalizer.key, calls))
     wanted = Counter(map(normalizer.key, expected))
-    left_p, left_w = sorted((predicted - wanted).elements()), sorted((wanted - predicted).elements())
+    left_p, left_w = ordered((predicted - wanted).elements()), ordered((wanted - predicted).elements())
     found: set[str] = set()
     for name in {k[0] for k in left_w}:
         pairs = zip([k for k in left_p if k[0] == name], [k for k in left_w if k[0] == name], strict=False)

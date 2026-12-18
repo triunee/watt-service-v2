@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from jsonschema import Draft202012Validator
@@ -48,6 +48,15 @@ def _freeze(value: Any) -> Any:
     return repr(value)
 
 
+def ordered(values: Iterable[Any]) -> list[Any]:
+    """정렬. 모델이 자료형을 섞어 내(예: [1, "가"]) 서로 비교할 수 없으면 표기 순으로 둔다(채점이 멈추지 않게)."""
+    items = list(values)
+    try:
+        return sorted(items)
+    except TypeError:
+        return sorted(items, key=repr)
+
+
 class Normalizer:
     def __init__(self, tools: Sequence[Mapping[str, Any]], master: Sequence[FacilityInfo]) -> None:
         self._decl = _declarations_by_name(tools)
@@ -72,7 +81,8 @@ class Normalizer:
             items = args.get("facility_ids") or None
             selection = expand_facilities(items, self._master) if items is None or isinstance(items, list) else None
             if selection is None or isinstance(selection, ToolError):
-                args["facility_ids"] = ("unresolved", tuple(sorted(_freeze(items or ()))))
+                raw = _freeze(items or ())
+                args["facility_ids"] = ("unresolved", tuple(ordered(raw if isinstance(raw, tuple | str) else (raw,))))
             else:
                 args["facility_ids"] = ("ids", tuple(sorted(selection.facility_ids)), selection.install_type_used)
         return (call.name, tuple(sorted((k, _freeze(v)) for k, v in args.items())))
