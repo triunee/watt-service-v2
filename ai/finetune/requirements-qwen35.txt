@@ -1,0 +1,22 @@
+# Qwen3.5-9B QLoRA 학습·병합·GGUF 변환용(RunPod RTX 4090, ai/finetune/runpod_qwen35.sh setup이 설치한다).
+# 채점 경로·uv 워크스페이스 의존성이 아니다. torch는 PyTorch 인덱스에서 받는다:
+#   uv pip install --python <venv>/bin/python -r ai/finetune/requirements-qwen35.txt \
+#     --extra-index-url https://download.pytorch.org/whl/cu132 --index-strategy unsafe-best-match
+# torch 2.16.0은 CUDA 13.2 이상 빌드(cu132·cu134·cu135)만 있다 → Pod 드라이버가 CUDA 13.x여야 한다(setup이 확인).
+# 아래 짝은 2026-12-18 맥 CPU에서 transformers·trl·peft·datasets로 템플릿 대조·마스킹·작은 무작위 Qwen3.5 학습 1스텝·병합까지
+# 확인한 조합이다. GPU(bitsandbytes 4bit·flash-linear-attention)는 Pod에서 처음 확인한다.
+torch==2.16.0+cu132
+transformers==5.27.1        # Qwen3_5ForCausalLM(qwen3_5), 로컬 rerender와 같은 버전이어야 렌더 해시가 같다
+trl==1.20.0                 # 4bit 베이스면 LoRA 가중치만 bf16으로 맞춘다(prepare_model_for_kbit_training 불필요)
+peft==0.22.0
+accelerate==1.16.0
+datasets==5.2.0
+bitsandbytes==0.51.0        # QLoRA NF4
+flash-linear-attention==0.6.1   # Gated DeltaNet 빠른 경로. 없으면 PyTorch 참조 구현으로 떨어져 몇 배 느리다(로그 경고로 확인)
+safetensors>=0.4
+numpy
+huggingface_hub             # 베이스 내려받기(hf download)
+jinja2                      # 채팅 템플릿 렌더링
+# llama.cpp convert_hf_to_gguf.py 의존성(gguf-py는 setup이 llama.cpp 체크아웃에서 설치)
+sentencepiece
+protobuf

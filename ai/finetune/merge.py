@@ -4,6 +4,7 @@
 
 베이스는 학습과 같은 모델·revision을 bf16으로 다시 읽는다(4bit 베이스 병합 금지). 저장 후 점검:
 모든 가중치가 bf16, LoRA 키가 남지 않음, 토크나이저(채팅 템플릿 포함) 동봉. 결과는 커밋하지 않는다(MinIO·HF private).
+`--adapter`를 빼면 병합 없이 같은 코드로 베이스만 다시 저장한다(원본 GGUF 기준선을 LoRA와 같은 변환 경로로 만들 때).
 """
 
 from __future__ import annotations
@@ -38,7 +39,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--base", required=True)
     parser.add_argument("--revision", default=None)
-    parser.add_argument("--adapter", type=Path, required=True)
+    parser.add_argument("--adapter", type=Path, default=None, help="생략하면 베이스를 같은 경로로 다시 저장(기준선)")
     parser.add_argument("--out", type=Path, default=Path("out/merged"))
     args = parser.parse_args(argv)
 
@@ -49,21 +50,24 @@ def main(argv: list[str] | None = None) -> int:
     base = AutoModelForCausalLM.from_pretrained(
         args.base, revision=args.revision, torch_dtype=torch.bfloat16, device_map="cpu"
     )
-    merged = PeftModel.from_pretrained(base, str(args.adapter)).merge_and_unload()
+    merged = PeftModel.from_pretrained(base, str(args.adapter)).merge_and_unload() if args.adapter else base
     problems = check_merged_state({name: str(p.dtype) for name, p in merged.state_dict().items()})
     if problems:
         raise SystemExit("병합 점검 실패:\n" + "\n".join(problems[:20]))
 
     args.out.mkdir(parents=True, exist_ok=True)
     merged.save_pretrained(str(args.out), safe_serialization=True, max_shard_size="5GB")
-    AutoTokenizer.from_pretrained(str(args.adapter)).save_pretrained(str(args.out))
+    tokenizer_source = str(args.adapter) if args.adapter else args.base
+    AutoTokenizer.from_pretrained(tokenizer_source, revision=None if args.adapter else args.revision).save_pretrained(
+        str(args.out)
+    )
     shards = list(_shards(args.out))
     if not shards:
         raise SystemExit("safetensors 파일이 만들어지지 않았다")
     manifest = {
         "base": args.base,
         "revision": args.revision,
-        "adapter": str(args.adapter),
+        "adapter": str(args.adapter) if args.adapter else None,
         "dtype": "bfloat16",
         "shards": {p.name: _sha256(p) for p in shards},
     }

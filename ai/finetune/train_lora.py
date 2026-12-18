@@ -91,6 +91,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--seed", type=int, default=20261028)
     p.add_argument(
+        "--max-steps",
+        type=int,
+        default=-1,
+        help="양수면 그 스텝만 학습하고 평가·체크포인트 없이 끝낸다(속도·메모리 실측)",
+    )
+    p.add_argument(
         "--throughput",
         default="2000,4000",
         help="예상 학습 시간 계산용 처리량 가정(토큰/초, 쉼표 구분). 예: A100 2000, H100 4000",
@@ -201,11 +207,7 @@ def main(argv: list[str] | None = None) -> int:
         attn_implementation=_attn_kwarg(args.attn),
         **model_load_kwargs(args.load_in_4bit, BitsAndBytesConfig, torch.bfloat16),
     )
-    model.config.use_cache = False
-    if args.load_in_4bit:
-        from peft import prepare_model_for_kbit_training
-
-        model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
+    model.config.use_cache = False  # 4bit도 prepare_model_for_kbit_training을 부르지 않는다(임베딩·lm_head fp32 승격 → 24GB 초과, TRL이 처리)
     lora = LoraConfig(
         r=args.lora_r,
         lora_alpha=args.lora_alpha,
@@ -213,6 +215,7 @@ def main(argv: list[str] | None = None) -> int:
         target_modules=args.lora_target_regex or list(LORA_TARGETS),
         task_type="CAUSAL_LM",
     )
+    smoke = args.max_steps > 0
     config = SFTConfig(
         output_dir=str(args.out / "checkpoints"),
         num_train_epochs=args.epochs,
@@ -227,8 +230,9 @@ def main(argv: list[str] | None = None) -> int:
         max_length=lengths.max_seq_length,
         completion_only_loss=True,  # 프롬프트 마스킹: 손실은 completion(assistant 응답)에만
         packing=False,
-        eval_strategy="epoch",
-        save_strategy="epoch",
+        max_steps=args.max_steps,
+        eval_strategy="no" if smoke else "epoch",
+        save_strategy="no" if smoke else "epoch",
         logging_steps=10,
         report_to="none",
         **({"eos_token": args.eos_token} if args.eos_token else {}),
@@ -265,7 +269,10 @@ def main(argv: list[str] | None = None) -> int:
         "max_seq_length": lengths.max_seq_length,
         "data": {k: summary[k] for k in ("config", "render", "tools")},
         "train_loss": result.training_loss,
-        "eval": trainer.evaluate(),
+        "train_runtime_s": result.metrics.get("train_runtime"),
+        "max_steps": args.max_steps,
+        "cuda_peak_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2) if torch.cuda.is_available() else None,
+        "eval": {} if smoke else trainer.evaluate(),
     }
     (args.out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     return 0
