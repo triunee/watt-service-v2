@@ -5,11 +5,12 @@ import { Link } from "react-router-dom";
 import { AnswerText, EvidencePanel, ResultPanel } from "./AnswerParts.jsx";
 import BottomSheet from "./BottomSheet.jsx";
 import ChartView from "./ChartView.jsx";
+import { FailedChip, FailedNote } from "./FailedNote.jsx";
 import SolarMotion from "./SolarMotion.jsx";
 import { AnswerChip } from "./WChips.jsx";
 import { useElapsed } from "../lib/hooks.js";
 import { figureFacilities, figurePeriods, resultView } from "../lib/answerParts.js";
-import { CAVEAT_LABEL, ERROR_TEXT, STATUS_LABEL, formatFigure, formatPeriod, isVerified, metaText } from "../lib/labels.js";
+import { CAVEAT_LABEL, STATUS_LABEL, failedLabel, formatFigure, formatPeriod, isVerified, metaText } from "../lib/labels.js";
 import { useIsMobile } from "../lib/mobile.js";
 
 // 휴대폰 화면: 근거와 한계 · 결과 상세를 접어 둔다(데이터 한계는 답 카드에 늘 보인다). 기본은 접힘
@@ -78,7 +79,7 @@ function MobileScope({ answer }) {
 
 // 접힌 이전 질문 한 줄. 누르면 다시 펼친다
 function Folded({ card, onExpand }) {
-  const label = card.status === "done" && card.answer ? STATUS_LABEL[card.answer.status]?.label : card.status === "pending" ? "만드는 중" : card.status === "failed" ? "시스템 오류" : "검증 차단";
+  const label = card.status === "done" && card.answer ? STATUS_LABEL[card.answer.status]?.label : card.status === "pending" ? "만드는 중" : card.status === "failed" ? failedLabel(card) : "검증 차단";
   return (
     <button type="button" className="qa-folded" onClick={onExpand} aria-expanded="false">
       <MessagesSquare size={16} aria-hidden="true" />
@@ -110,7 +111,7 @@ export default function QuestionCard({ card, collapsed, onExpand, onScrap, onRea
           <Bookmark size={16} aria-hidden="true" /> {card.scrap === "saving" ? "저장 중…" : card.scrap === "saved" ? "스크랩됨" : "스크랩"}
         </button>
       )}
-      {card.queryId && <Link className="h-btn h-btn--plain" to={`/logs/${encodeURIComponent(card.queryId)}`}><FileSearch size={16} aria-hidden="true" /> 검증 상세</Link>}
+      {card.queryId && !card.waitMessage && <Link className="h-btn h-btn--plain" to={`/logs/${encodeURIComponent(card.queryId)}`}><FileSearch size={16} aria-hidden="true" /> 검증 상세</Link>}
       {a && <button type="button" className="h-btn h-btn--plain" aria-expanded={json} onClick={act(() => setJson(!json))}><Code2 size={16} aria-hidden="true" /> JSON {json ? "닫기" : "보기"}</button>}
     </>
   );
@@ -135,11 +136,11 @@ export default function QuestionCard({ card, collapsed, onExpand, onScrap, onRea
           <div className="qa-row">
             {a && <AnswerChip status={a.status} />}
             {card.status === "blocked" && <span className="w-chip w-chip--blocked">검증 차단</span>}
-            {card.status === "failed" && <span className="w-chip w-chip--failed">시스템 오류</span>}
+            {card.status === "failed" && <FailedChip card={card} />}
             {card.status !== "pending" && meta && <span className="h-muted">{meta}</span>}
           </div>
           {card.status === "pending" && <Pending startedAt={card.startedAt} />}
-          {card.status === "failed" && <p className="qa-answer__note">시스템 문제로 답을 만들지 못했어요. 잠시 뒤 다시 질문해 주세요. ({ERROR_TEXT[card.errorCode] ?? ERROR_TEXT.other_error})</p>}
+          {card.status === "failed" && <FailedNote card={card} />}
           {(card.status === "blocked" || (card.status === "done" && !a)) && (
             <p className="qa-answer__note">근거로 확인되지 않은 수치는 내보내지 않아요.{card.reason ? ` 막힌 이유 · ${card.reason}` : ""}</p>
           )}
@@ -183,11 +184,11 @@ export default function QuestionCard({ card, collapsed, onExpand, onScrap, onRea
           <span className="qa-row__label qa-row__label--a">답변</span>
           {a && <AnswerChip status={a.status} />}
           {card.status === "blocked" && <span className="w-chip w-chip--blocked">검증 차단</span>}
-          {card.status === "failed" && <span className="w-chip w-chip--failed">시스템 오류</span>}
+          {card.status === "failed" && <FailedChip card={card} />}
         </div>
 
         {card.status === "pending" && <Pending startedAt={card.startedAt} />}
-        {card.status === "failed" && <p className="qa-answer__note">시스템 문제로 답을 만들지 못했어요. 잠시 뒤 다시 질문해 주세요. ({ERROR_TEXT[card.errorCode] ?? ERROR_TEXT.other_error})</p>}
+        {card.status === "failed" && <FailedNote card={card} />}
         {(card.status === "blocked" || (card.status === "done" && !a)) && (
           <p className="qa-answer__note">근거로 확인되지 않은 수치는 내보내지 않아요.{card.reason ? ` 막힌 이유 · ${card.reason}` : ""}</p>
         )}

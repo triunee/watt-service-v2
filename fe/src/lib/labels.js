@@ -126,3 +126,6 @@ export const ERROR_TEXT = {
   llm_unavailable: "모델 연결 실패(llm_unavailable)",
   other_error: "그 밖의 오류(other_error)",
 };
+
+// 답을 만들지 못한 카드의 짧은 이름. waitMessage = 질문이 몰려 429 로 돌아온 경우
+export const failedLabel = (card) => (card.waitMessage ? "잠시 대기" : "시스템 오류");

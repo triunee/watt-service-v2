@@ -4,6 +4,8 @@ import { Navigate, useLocation } from "react-router-dom";
 import { setUnauthorizedHandler } from "../api/client.js";
 import { fetchMe, login as apiLogin, logout as apiLogout, register as apiRegister } from "../api/queries.js";
 import { AuthContext, useAuth } from "../lib/auth.js";
+import { useIsMobile } from "../lib/mobile.js";
+import Connecting from "./Connecting.jsx";
 
 export default function AuthProvider({ children }) {
   const [state, setState] = useState({ status: "checking", expired: false });
@@ -46,7 +48,8 @@ export default function AuthProvider({ children }) {
 export function RequireAuth({ children }) {
   const { status, loggedOut, expired } = useAuth();
   const location = useLocation();
-  if (status === "checking") return null;
+  const mobile = useIsMobile();
+  if (status === "checking") return mobile ? <Connecting late /> : null; // 휴대폰은 확인이 늦어지면 빈 화면 대신 연결 중 화면
   if (status === "out") {
     const next = `${location.pathname}${location.search}`;
     if (next === "/" && !loggedOut && !expired) return <Navigate to="/landing" replace />;
