@@ -113,6 +113,33 @@ def test_kind_specific_answers(rows):
             assert second["resolution"] == "explicit" and second["inherited"] == []
 
 
+def test_two_slots_keeps_exactly_one(rows):
+    kept = set()
+    for row in (r for r in rows if r["type"] == "two_slots"):
+        expect = row["turns"][1]["expect"]
+        assert len(expect["inherited"]) == 1 and len(expect["changed"]) == 2
+        kept |= set(expect["inherited"])
+    assert kept == {"facility", "period", "metric"}
+
+
+def test_no_data_period_asks_before_facility_start_and_is_not_refused(rows, vocab):
+    starts = {f.facility_id: f.first_day.isoformat()[:7] for f in vocab.facilities}
+    for row in (r for r in rows if r["type"] == "no_data_period"):
+        first, second = (t["expect"] for t in row["turns"])
+        (facility,) = second["state"]["facility_ids"]
+        assert first["state"]["periods"][0][0][:7] >= starts[facility]
+        start = second["state"]["periods"][0][0][:7]
+        assert vocab.supported[0].isoformat()[:7] <= start < starts[facility]
+        assert "refuse" not in [c["name"] for c in second["calls"]]
+
+
+def test_no_data_period_needs_a_late_facility(vocab):
+    periods = dict.fromkeys((f.facility_id for f in vocab.facilities), vocab.supported)
+    early = build_vocabulary(vocab.facility_infos(), periods, vocab.tools)
+    with pytest.raises(RuntimeError, match="no_data_period"):
+        generate(early, CONFIG, kinds={"no_data_period": KINDS["no_data_period"]})
+
+
 def test_three_turn_chains_present(rows):
     assert any(len(r["turns"]) == 3 for r in rows)
     assert all(

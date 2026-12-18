@@ -22,7 +22,7 @@ def test_rollout_metrics():
             *_scores(CLARIFY_TALK, reply(smp()), reply(gen())),
         ]
     )
-    assert tuple(m["by_type"]) == TYPES and len(TYPES) == 8
+    assert tuple(m["by_type"]) == TYPES
     facility = m["by_type"]["facility_change"]
     assert facility["args_exact"] == {"hit": 0, "n": 1, "rate": 0.0}  # 세 번째 턴은 섞지 않는다
     assert facility["inherited"]["period"]["n"] == 1 and facility["inherited"]["facility"]["n"] == 0

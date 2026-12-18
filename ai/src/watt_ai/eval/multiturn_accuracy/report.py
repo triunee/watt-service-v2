@@ -21,6 +21,8 @@ TYPE_LABEL = {
     "topic_switch": "주제 전환",
     "all_candidates": "후보 모두 답",
     "clarify": "되묻기",
+    "two_slots": "두 칸 동시 변경",
+    "no_data_period": "데이터 없는 기간",
 }
 RESOLUTION_LABEL = {
     "explicit": "완전한 질문",

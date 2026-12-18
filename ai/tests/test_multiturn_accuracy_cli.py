@@ -24,7 +24,9 @@ def _vocab():
         FacilityInfo("AA-X02", "가람 수상태양광", "", hq, "수상형"),
         FacilityInfo("AA-X03", "가람센터태양광", "", hq, "건물형"),
     ]
-    return build_vocabulary(infos, {i.facility_id: (date(2023, 11, 1), date(2026, 8, 31)) for i in infos}, tools)
+    periods = {i.facility_id: (date(2023, 11, 1), date(2026, 8, 31)) for i in infos}
+    periods["AA-X03"] = (date(2026, 4, 1), date(2026, 8, 31))  # 늦게 시작한 설비
+    return build_vocabulary(infos, periods, tools)
 
 
 class _Server(BaseHTTPRequestHandler):
@@ -65,11 +67,23 @@ def test_run_then_report(tmp_path, monkeypatch, endpoint, capsys):
     data, out = tmp_path / "mt", tmp_path / "run.json"
     assert generator.main(["--out", str(data), "--per-type", "2", "--seed", "3"]) == 0
 
-    argv = ["run", "--data", str(data), "--profile", "qwen3-8b", "--label", "가짜", "--limit", "8", "--out", str(out)]
+    argv = [
+        "run",
+        "--data",
+        str(data),
+        "--profile",
+        "qwen3-8b",
+        "--label",
+        "가짜",
+        "--limit",
+        str(len(TYPE_LABEL)),
+        "--out",
+        str(out),
+    ]
     assert cli.main(argv) == 0
     result = json.loads(out.read_text(encoding="utf-8"))
     gold = result["modes"]["gold"]["metrics"]["strict"]
-    assert result["dataset"]["n"] == 8 and all(gold["by_type"][k]["turns"] == 1 for k in TYPE_LABEL)
+    assert result["dataset"]["n"] == len(TYPE_LABEL) and all(gold["by_type"][k]["turns"] == 1 for k in TYPE_LABEL)
     assert gold["after_first"]["silent_guess"] == {"hit": 1, "n": 1, "rate": 1.0}
     assert gold["after_first"]["over_ask"]["hit"] == 0
     assert out.with_suffix(".md").read_text(encoding="utf-8").startswith("# 멀티턴")

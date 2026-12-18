@@ -17,7 +17,7 @@ from .frames import SPLIT
 from .generate import MultiTurnConfig, MultiTurnResult
 from .state import Conversation, Turn
 
-VERSION = "mt_v1"
+VERSION = "mt_v2"  # v2: two_slots·no_data_period 추가(앞 8개 유형의 대화는 v1과 같다)
 POLICY = (
     "모호한 지시어는 풀기 → 후보 모두 답 → 되묻기 순서로 처리하고, 조용히 추측하지 않는다",
     "clarification 턴은 도구를 부르지 않는 것이 정답이다(계획 모델을 부르지 않는다)",

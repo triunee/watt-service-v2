@@ -5,6 +5,7 @@ import json
 from datetime import date
 
 from watt_ai.ext.finetune.multiturn import __main__ as cli
+from watt_ai.ext.finetune.multiturn.kinds import KINDS
 from watt_ai.ext.finetune.vocab import build_vocabulary
 from watt_data.query import registry
 from watt_data.query.selection import FacilityInfo
@@ -20,7 +21,9 @@ def _vocab():
         FacilityInfo("AA-X02", "가람 수상태양광", "", hq, "수상형"),
         FacilityInfo("AA-X03", "가람센터태양광", "", hq, "건물형"),
     ]
-    return build_vocabulary(infos, {i.facility_id: (date(2023, 11, 1), date(2026, 8, 31)) for i in infos}, tools)
+    periods = {i.facility_id: (date(2023, 11, 1), date(2026, 8, 31)) for i in infos}
+    periods["AA-X03"] = (date(2026, 4, 1), date(2026, 8, 31))  # 늦게 시작한 설비
+    return build_vocabulary(infos, periods, tools)
 
 
 def _run(tmp_path, monkeypatch, *extra):
@@ -37,7 +40,7 @@ def test_writes_outputs_with_hashes(tmp_path, monkeypatch):
     summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
     data = (out / cli.OUTPUT).read_bytes()
     assert summary["output_sha256"]["eval_multiturn"] == hashlib.sha256(data).hexdigest()
-    assert summary["conversations"] == 6 * 8
+    assert summary["conversations"] == 6 * len(KINDS)
     assert summary["leakage"]["passed"] is None
 
 
@@ -60,5 +63,5 @@ def test_previous_multiturn_set_can_be_excluded(tmp_path, monkeypatch):
     openings = {json.loads(line)["turns"][0]["user"] for line in old.read_text(encoding="utf-8").splitlines()}
     code, out = _run(tmp_path, monkeypatch, "--exclude-questions", str(old))
     rows = [json.loads(line) for line in (out / cli.OUTPUT).read_text(encoding="utf-8").splitlines()]
-    assert code == 0 and len(rows) == 6 * 8
+    assert code == 0 and len(rows) == 6 * len(KINDS)
     assert not openings & {r["turns"][0]["user"] for r in rows}

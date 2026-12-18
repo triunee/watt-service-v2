@@ -148,4 +148,5 @@ def step_metric(s: SlotSampler, state: State) -> tuple[Turn, State] | None:
     return turn, nxt
 
 
+# 세 번째 턴은 여기서만 고른다. 항목을 더하면 같은 시드의 기존 대화가 바뀐다.
 STEPS = {"facility_change": step_facility, "period_change": step_period, "metric_change": step_metric}

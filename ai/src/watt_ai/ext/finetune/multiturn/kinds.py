@@ -1,4 +1,4 @@
-"""멀티턴 평가 유형 8개. 유형 하나 = 대화 하나를 만드는 함수 1개 + `KINDS` 등록 1줄.
+"""멀티턴 평가 유형 10개. 유형 하나 = 대화 하나를 만드는 함수 1개 + `KINDS` 등록 1줄.
 
 유형 이름은 두 번째 턴이 시험하는 동작이다. 설비·기간·지표 바꾸기는 `third_turn_rate` 비율로
 세 번째 턴(다른 칸 바꾸기)을 붙여 물려받은 값을 다시 물려받는지도 본다.
@@ -7,6 +7,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
+from datetime import timedelta
 
 from .. import lexicon
 from ..slots import SlotSampler
@@ -24,8 +26,12 @@ from .frames import (
     OUT_GHOST,
     OUT_ITEM,
     OUT_PERIOD,
+    PERIOD_CHANGE,
     TOPIC_FACILITY,
     TOPIC_SHARED,
+    TWO_FACILITY_METRIC,
+    TWO_FACILITY_PERIOD,
+    TWO_PERIOD_METRIC,
     fill,
 )
 from .state import (
@@ -222,6 +228,63 @@ def clarify(s: SlotSampler, _rate: float) -> Conversation:
     return Conversation("clarify", (first, second))
 
 
+def two_slots(s: SlotSampler, _rate: float) -> Conversation | None:
+    """설비·기간·지표 중 둘을 한 번에 바꾸고 나머지 한 칸만 물려받는다."""
+    first, state = steps.first_turn(s)
+    kept, frames = s.choice(
+        (("metric", TWO_FACILITY_PERIOD), ("period", TWO_FACILITY_METRIC), ("facility", TWO_PERIOD_METRIC))
+    )
+    nxt, slots = state, {}
+    if kept != "facility":
+        target = steps.other_facility(s, state.facility_ids)
+        if target is None:
+            return None
+        nxt, slots["t"] = replace(nxt, targets=(target,)), target.text
+    if kept != "period":
+        period = steps.other_period(s, nxt)
+        if period is None:
+            return None
+        nxt, slots["p"] = replace(nxt, periods=(period,)), period.text
+    if kept != "metric":
+        metric = steps.other_metric(s, state.metric)
+        nxt, slots["m"] = replace(nxt, metric=metric), steps.metric_text(s, metric)
+    frame = steps.choose(s, frames, state)
+    changed = tuple(name for name in ("facility", "period", "metric") if name != kept)
+    second = answer_turn(fill(frame, **slots), frame.frame_id, "two_slots", nxt, INHERIT, (kept,), changed)
+    return Conversation("two_slots", (first, second))
+
+
+def no_data_period(s: SlotSampler, _rate: float) -> Conversation | None:
+    """늦게 시작한 설비를 제공 기간 안이지만 그 설비 데이터가 없거나 일부뿐인 기간으로 바꿔 묻는다.
+
+    정답은 거부가 아니라 평소와 같은 조회다(단일 턴과 같은 규칙, 빠진 기간은 data가 partial로 알린다).
+    """
+    lo, hi = s.vocab.supported
+    target = s.facility()
+    if target.window is None or target.window[0] - timedelta(days=31) < lo:
+        return None  # 시작 전 온달이 하나도 없는 설비
+    start, end = target.window
+    first, state = steps.first_turn(s, target=target, period=s.period_in(start, min(end, hi)))
+    for _ in range(steps.TRIES):
+        period = s.period_in(lo, hi)
+        if period.first < start:
+            break
+    else:
+        return None
+    frame = steps.choose(s, PERIOD_CHANGE, state)
+    nxt = replace(state, periods=(period,))
+    second = answer_turn(
+        fill(frame, p=period.text),
+        frame.frame_id,
+        "no_data_period",
+        nxt,
+        INHERIT,
+        ("facility", "metric"),
+        ("period",),
+    )
+    return Conversation("no_data_period", (first, second))
+
+
 KINDS: dict[str, Builder] = {
     "facility_change": _inherit_chain("facility_change"),
     "period_change": _inherit_chain("period_change"),
@@ -231,4 +294,6 @@ KINDS: dict[str, Builder] = {
     "topic_switch": topic_switch,
     "all_candidates": all_candidates,
     "clarify": clarify,
+    "two_slots": two_slots,
+    "no_data_period": no_data_period,
 }
