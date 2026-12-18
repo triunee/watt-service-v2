@@ -18,7 +18,7 @@ TOOLS = [{"type": "function", "function": {"name": "get_x", "parameters": {"type
 MESSAGES = [{"role": "user", "content": "합성 질문"}]
 
 
-def settings(base_url, *, timeout_s=5.0, api_key="", role_models=None):
+def settings(base_url, *, timeout_s=5.0, api_key="", role_models=None, extra_body=None):
     return LLMSettings(
         base_url=base_url,
         model="base-model",
@@ -26,6 +26,7 @@ def settings(base_url, *, timeout_s=5.0, api_key="", role_models=None):
         temperature=0.0,
         timeout_s=timeout_s,
         role_models=role_models or {},
+        extra_body=extra_body or {},
     )
 
 
@@ -115,6 +116,20 @@ def test_payload_sends_temperature_and_tools():
     assert body["temperature"] == 0.0 and body["model"] == "base-model"
     assert body["tools"] == TOOLS and body["tool_choice"] == "auto" and body["stream"] is False
     assert "tools" not in client.payload(MESSAGES, [])
+
+
+def test_payload_without_extra_body_keeps_its_keys():
+    body = OpenAIChatClient(settings("http://llm.invalid/v1")).payload(MESSAGES, TOOLS)
+    assert set(body) == {"model", "messages", "temperature", "stream", "tools", "tool_choice"}
+
+
+def test_extra_body_reaches_server(serve):
+    server = serve(reply_with(200, ok_body({"content": ""})))
+    client = OpenAIChatClient(settings(server.base_url, extra_body={"reasoning_effort": "none"}))
+    client.complete(MESSAGES, TOOLS)
+    (request,) = server.requests
+    assert request["body"] == {**client.payload(MESSAGES, TOOLS), "reasoning_effort": "none"}
+    assert request["body"]["model"] == "base-model" and request["body"]["tools"] == TOOLS
 
 
 def test_success_reads_tool_calls_and_sends_auth(serve):

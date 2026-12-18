@@ -7,7 +7,7 @@ ENV = ("LLM_BASE_URL", "LLM_MODEL", "LLM_API_KEY", "LLM_TEMPERATURE", "LLM_TOOL_
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch):
-    for name in (*ENV, "LLM_VERIFIER_MODEL", "LLM_TIMEOUT_S"):
+    for name in (*ENV, "LLM_VERIFIER_MODEL", "LLM_TIMEOUT_S", "LLM_EXTRA_BODY"):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -43,3 +43,26 @@ def test_role_model_overrides(monkeypatch):
 def test_unknown_role_is_rejected():
     with pytest.raises(ValueError):
         llm_settings().model_for("planner")
+
+
+def test_extra_body_is_empty_by_default():
+    assert llm_settings().extra_body == {}
+
+
+def test_extra_body_reads_json_object(monkeypatch):
+    monkeypatch.setenv("LLM_EXTRA_BODY", ' {"reasoning_effort": "none"} ')
+    assert llm_settings().extra_body == {"reasoning_effort": "none"}
+
+
+@pytest.mark.parametrize("raw", ["{", "[1]", '"none"', "null"])
+def test_extra_body_must_be_json_object(monkeypatch, raw):
+    monkeypatch.setenv("LLM_EXTRA_BODY", raw)
+    with pytest.raises(ValueError, match="LLM_EXTRA_BODY"):
+        llm_settings()
+
+
+def test_extra_body_cannot_replace_recorded_settings(monkeypatch):
+    # 모델·temperature를 여기서 바꾸면 리포트에 적힌 설정과 실제 요청이 달라진다
+    monkeypatch.setenv("LLM_EXTRA_BODY", '{"model": "other", "temperature": 1, "top_p": 0.9}')
+    with pytest.raises(ValueError, match="model, temperature"):
+        llm_settings()

@@ -133,6 +133,7 @@ def _run_environment(before: dict[str, Any], after: dict[str, Any]) -> dict[str,
             "default": settings.model or None,
             **{role: settings.role_models.get(role) or None for role in ROLES},
         },
+        "requested_llm_extra_body_keys": sorted(settings.extra_body),
     }
 
 

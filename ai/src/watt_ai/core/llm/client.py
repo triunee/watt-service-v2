@@ -1,6 +1,6 @@
 """OpenAI 호환 `/chat/completions` 도구 호출 클라이언트. Ollama·vLLM·furiosa-llm(RNGD)을 같은 코드로 부른다.
 
-접속정보(주소·모델·키·temperature·시간 제한)는 `config.llm_settings()`에서만 받는다(과제 규칙 6).
+접속정보(주소·모델·키·temperature·시간 제한)와 서버별 요청 옵션(`extra_body`)은 `config.llm_settings()`에서만 받는다(과제 규칙 6).
 모델은 역할로 고른다: `OpenAIChatClient(settings, role="tool")` → `settings.model_for("tool")`.
 
 실패는 예외 하나(`LLMError`)로 내고 `reason`으로 구별한다. 호출하는 쪽(계획기)은 이 값을
@@ -80,6 +80,7 @@ class OpenAIChatClient:
             "messages": [dict(m) for m in messages],
             "temperature": self.settings.temperature,
             "stream": False,
+            **self.settings.extra_body,
         }
         if tools:
             body["tools"] = [dict(t) for t in tools]
