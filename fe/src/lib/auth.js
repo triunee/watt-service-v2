@@ -7,6 +7,8 @@ export const AuthContext = createContext({ status: "checking", expired: false, l
 export const useAuth = () => useContext(AuthContext);
 
 // /login?next= 로 받은 값은 같은 사이트 경로만 쓴다.
+// 브라우저는 주소의 \ 를 / 로 바꾸고 탭·줄바꿈은 지운다. 그래서 "/\host"·"/<탭>/host"도 "//host"(외부 주소)가 된다.
 export function safeNext(next) {
-  return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/login") ? next : "/";
+  if (!next || /[\\\t\r\n]/.test(next)) return "/";
+  return next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/login") ? next : "/";
 }
