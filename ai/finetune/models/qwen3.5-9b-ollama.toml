@@ -1,0 +1,41 @@
+# Qwen3.5-9B, 맥 Ollama 서빙용 — qwen3.5-9b.toml과 같고 도구 선언만 Ollama가 프롬프트에 쓰는 형태(tools_view = "ollama").
+# 1차 QLoRA 권장 프로필(최종 서빙·합격 기준 측정이 맥 Ollama). 아래는 qwen3.5-9b.toml의 대조 기록 그대로.
+# 공식 chat template(revision c202236235762e1c871ad0ccb60c8ee5ba337b9a)과 대조해 정했다(2026-12-18):
+# - 도구 선언: system 턴 맨 앞 "# Tools … <tools>…</tools> … </IMPORTANT>" 뒤에 "\n\n" + system 프롬프트(plan_v2).
+#   Qwen3(hermes)와 순서·문구가 다르다 → 생성기 내장 렌더러(qwen3_builtin)가 아니라 토크나이저 템플릿으로 렌더링한다.
+# - 도구 호출: hermes JSON이 아니라 XML식 `<tool_call>\n<function=…>\n<parameter=…>\n값\n</parameter>\n</function>\n</tool_call>`
+#   (callformat.Qwen3Coder). 서빙 파서는 vLLM·SGLang `qwen3_coder`, Ollama `PARSER qwen3.5`(같은 형식, Ollama v0.40.11 소스 확인).
+# - thinking 끔: enable_thinking=False면 프롬프트 끝이 "<|im_start|>assistant\n<think>\n\n</think>\n\n"이다.
+#   Ollama `RENDERER qwen3.5`도 think=false(OpenAI 호환 reasoning_effort "none")일 때 같은 빈 think 블록을 붙인다.
+#   마지막 assistant 턴은 템플릿이 늘 빈 think 블록을 넣으므로 prompt + completion + "\n"이 템플릿 전체와 같다(전체 대조 가능).
+# - BOS 없음(bos_token None, add_bos_token False), eos = <|im_end|>.
+# - 모델은 비전 탑이 있는 Qwen3_5ForConditionalGeneration이다. 학습·병합은 AutoModelForCausalLM(= Qwen3_5ForCausalLM, 텍스트만)으로 한다.
+name = "qwen3.5-9b-ollama"
+hf_id = "Qwen/Qwen3.5-9B"
+fp8_reference = ""
+# 도구 선언: Ollama v0.40.11은 요청의 도구를 Go 구조체로 읽어 다시 직렬화한다(키 순서, default·minimum·maximum·pattern·
+# additionalProperties·빈 required 삭제, <·>·& → \u003c…). 맥 Ollama 0.40.11 prompt_eval_count가 이 보기로 만든 프롬프트 토큰 수와
+# 6건 모두 같았다(2026-12-18, rerender 출력 기준). vLLM으로 서빙하면 도구 줄이 학습과 다르다(그때는 qwen3.5-9b).
+unverified = [
+  "render.tools_view: Ollama 프롬프트와의 일치는 토큰 수(6건)로만 확인했다. 바이트 대조는 하지 않았다. Ollama 버전이 바뀌면 다시 잰다",
+  "train: Qwen3_5ForCausalLM이 원본(model.language_model.*) 가중치를 빠짐없이 읽는지 — Pod 학습 로그의 missing/unexpected keys로 확인",
+  "gguf: 병합본(텍스트만) → llama.cpp convert_hf_to_gguf → Ollama 0.40 적재 — 같은 경로로 만든 원본 GGUF가 공식 태그와 같은 정확도인지로 확인",
+]
+
+[render]
+mode = "chat_template"
+call_format = "qwen3_coder"
+end_of_turn = "<|im_end|>"
+template_suffix = "\n"
+parallel_calls = true
+template_renders_tool_calls = true
+thinking_kwarg = "enable_thinking"
+tools_view = "ollama"
+
+[render.template_kwargs]
+
+[serve]
+tool_call_parser = "qwen3_coder"   # Ollama는 Modelfile PARSER qwen3.5(ai/finetune/ollama/)
+reasoning_parser = "qwen3"
+chat_template = ""
+extra_args = ["--language-model-only"]
