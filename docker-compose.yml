@@ -62,7 +62,9 @@ services:
       LLM_TEMPERATURE: ${LLM_TEMPERATURE:-0}
       # 확장용 답 요약 서술 모델(비우면 템플릿) — DEC-20261103-02, docs/guides/확장용_모델_올리기.md
       LLM_COMPOSER_MODEL: ${EXT_LLM_COMPOSER_MODEL:-}
-      # 질의 계획기: rule(규칙 기반, 기본) | llm(확장 LLM 이 도구 계획 → 접속 실패면 rule). be/src/watt_be/ports.py ExtAgent
+      # 질의 계획기(be/src/watt_be/ports.py). 둘 다 LLM 이 먼저 계획한다
+      #   rule(기본): core 경로. LLM 주소·모델이 없거나 실패하면 규칙 해석기
+      #   llm: 확장 LLM 계획기(ExtAgent). 1단계 계획이 실패하면 rule 경로로 답한다
       WATT_AGENT_PLANNER: ${WATT_AGENT_PLANNER:-rule}
       EXT_LLM_EXTRA_BODY: ${EXT_LLM_EXTRA_BODY:-}
       EXT_LLM_TIMEOUT_S: ${EXT_LLM_TIMEOUT_S:-}
