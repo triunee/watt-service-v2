@@ -5,7 +5,7 @@
 
 ## 불변 규칙
 
-1. **숫자는 코드가 계산한다.** LLM은 도구 계획과 서술만 한다. LLM이 만든 숫자를 `figures`·`answer_summary`에 넣지 않는다.
+1. **숫자는 코드가 계산한다.** LLM은 도구 계획과 상세 설명(`detail_answer`)만 맡는다. 요약(`answer_summary`)은 코드 템플릿이 쓴다. LLM이 만든 숫자를 `figures`·`answer_summary`·`detail_answer`에 넣지 않는다.
 2. **없는 수치는 만들지 않는다.** 데이터가 없으면 `status=partial|refused` + 해당 `data_caveats`.
 3. **모든 답은 06 스키마 검증을 통과해야 출력한다** (`contracts/src/watt_contracts/schemas/`).
 4. **커널은 프레임워크에 묶지 않는다.** 커널 = `watt_ai.core` → `watt_data.query`·`watt_data.paths` → `watt_contracts`(순수 계산·검증). 여기서 LangChain·LangGraph·벡터DB·DB·웹 서버를 import 하지 않는다. 흐름 제어는 `watt_ai.agent`(LangGraph)에 두고, 부르는 방향은 `agent → core`뿐이다.

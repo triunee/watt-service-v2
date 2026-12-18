@@ -7,7 +7,7 @@
 ## 구조
 
 - `watt_ai.core` = **커널**: 도구 실행, 인자 검사, 답 조립, caveat 판정, 06 검증. 순수 계산·검증이라 LangChain·LangGraph·DB·웹 서버를 import 하지 않는다.
-- `watt_ai.agent` = **흐름 제어**(LangGraph): 계획 → 실행 → 재계획 → 예비 경로 → 서술, 대화 상태. **코어 재구성 때 생긴다.** 커널이 아니라서 LangChain·LangGraph를 쓴다. 부르는 방향은 `agent → core`뿐이다.
+- `watt_ai.agent` = **흐름 제어**(LangGraph): 계획 → 실행 → 재계획 → 예비 경로 → 상세 설명, 대화 상태. **코어 재구성 때 생긴다.** 커널이 아니라서 LangChain·LangGraph를 쓴다. 부르는 방향은 `agent → core`뿐이다.
 - 아래 표와 모듈 구조는 재구성 전인 지금 상태다. 흐름 제어(`service.py`·`pipeline.py`·`followup.py`)와 LLM 호출(`llm/`·`planning/llm.py`·`composer.py`)이 아직 `core`에 있다. 옮기면서 이 문서도 같이 고친다.
 - 근거: `docs/decisions/DEC-20261218-01`. `infra/checks/architecture.toml`의 `[kernel]`·`[forbidden_literals]`가 검사한다.
 
@@ -55,7 +55,7 @@ watt_ai/core/
 ├─ summary.py        템플릿 3문장 요약(status별 문장 구성)
 ├─ summary_basis.py  요약의 계산 기준 절(산식·누락/포함 설비·조건·관측 기준·도구 안내)
 ├─ summary_format.py 요약 표시 형식(단위별 자릿수·쉼표·기간 표기)
-├─ composer.py       LLM 서술(`LLM_COMPOSER_MODEL` 지정 시만, 비우면 템플릿. DEC-20261103-02): 숫자 가린 템플릿 요약을 다시 쓰고, 검증 실패면 템플릿
+├─ composer.py       LLM 서술(`LLM_COMPOSER_MODEL` 지정 시만, 비우면 템플릿. DEC-20261103-02): 숫자 가린 템플릿 요약을 다시 쓰고, 검증 실패면 템플릿. **이 요약 다듬기는 DEC-20261218-01로 대체됐다.** 코어 재구성 때 상세 설명(`detail_answer`) 작성으로 바꾸고, 그때까지 `LLM_COMPOSER_MODEL`은 비워 둔다
 ├─ narration.py      서술 숫자 가림·복원(`[[n]]` 자리표시자, 항목 이름·기호·주장 어휘가 템플릿과 다르면 버림). 순수 함수
 ├─ refusal_text.py   거부 사유·대안 문장(제공 데이터 메타정보에서만)
 ├─ answers.py        06 검증 진입점(스키마·수치 추적·caveat 일관성 묶음)
@@ -71,6 +71,7 @@ watt_ai/core/
 ## 규칙
 
 - **core는 숫자를 만들지 않는다.** 숫자는 `watt_data.query` 결과에서만 온다. LLM이 쓴 문장 속 숫자는 `figures`에 있는 값이어야 한다(`answers.py`가 검사).
+- **요약은 템플릿, 상세 설명은 LLM.** `answer_summary`는 LLM이 다듬지 않는다. `detail_answer`의 숫자 자리는 코드가 채우고, 값과 항목 이름의 짝과 증감·대소 표현을 검사한다. 검사에 걸리면 상세 설명만 비운다(DEC-20261218-01, 구현은 코어 재구성 때).
 - **질의 문구·ID 분기 금지.** 설비명은 00 설비마스터에서, 기간·지표 어휘는 일반 규칙으로 해석한다. 특정 공개 질문에 맞춘 정규식·예외 처리를 넣지 않는다.
 - LLM 호출은 `config.py`가 읽은 환경변수로만 한다. `agent`에서 부를 때도 같다. 프롬프트는 버전을 붙여 `core/prompts/`에 두고 `meta.prompt_version`에 기록한다.
 - **도구 선언과 계획 프롬프트 `plan_v2`는 고정이다.** 바꾸면 학습 데이터와 평가셋을 다시 만들어야 한다.
