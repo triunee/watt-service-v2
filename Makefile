@@ -1,7 +1,7 @@
 # WATT? 공통 명령. 자세한 규칙은 CLAUDE.md.
 #   make check      PR 전 필수: 경계·위생 검사 + ruff + pytest
 #   make public     공개 20건 실행 (제공 원본 필요)
-#   make up         확장 경로 서비스(api·web·postgres·minio) 기동  ← 인프라
+#   make up         시연 앱 서비스(api·web·postgres·minio) 기동  ← 인프라
 #   make db-init → db-prepare → db-grants → db-load → smoke  ← 공용 DB 적재(데이터)
 # GNU Make 3.81(macOS 기본)에서도 동작하도록 기본 기능만 쓴다.
 
@@ -11,12 +11,12 @@ STAMP := $(shell date +%Y%m%dT%H%M%S)
 # 채점 결과 경로 접두어(.json·.md가 붙는다). 같은 초에 다시 돌리면 이름이 겹치므로 바꿔 쓸 수 있게 둔다
 SCORE_OUT ?= out/score-$(STAMP)
 
-.PHONY: help sync sync-all check lint format test public score verify-data agent-build compose-one \
+.PHONY: help sync sync-all check lint format test public score verify-data \
 	config up up-all down db-up db-init db-app-schema user-add user-disable db-psql db-prepare db-grants db-replay-init db-load db-verify smoke \
 	storage-init storage-check embed-build embed-up embed-check llm-check ext-check report-backfill
 
 help:
-	@echo "make sync         채점 경로만 설치 (평가자 환경과 같음)"
+	@echo "make sync         AI 코어와 개발 도구만 설치 (백엔드 제외)"
 	@echo "make sync-all     전체 개발 환경 설치 (모든 패키지 + dev)"
 	@echo "make check        경계·위생 검사 + ruff + pytest  ← PR 전 필수"
 	@echo "make format       ruff format + 자동 수정"
@@ -24,11 +24,9 @@ help:
 	@echo "make verify-data  제공 원본 위치·해시 확인"
 	@echo "make public       공개 20건 실행 → out/public-<시각>.json"
 	@echo "make score        실행 리포트 채점(내부 진단) REPORTS=\"out/public-a.json …\" → out/score-<시각>.json·.md (SCORE_OUT=접두어)"
-	@echo "make agent-build  채점 이미지 빌드"
-	@echo "make compose-one  채점 컨테이너로 공개 질문 1건 실행 (N=몇 번째 줄, 기본 1)"
 	@echo "── 인프라 (docker compose) ──"
 	@echo "make config       compose 설정 검사 (모든 profile)"
-	@echo "make up / down    확장 경로 서비스(api·web·postgres·minio) 기동·중지 (+ 버킷 준비)"
+	@echo "make up / down    시연 앱 서비스(api·web·postgres·minio) 기동·중지 (+ 버킷 준비)"
 	@echo "make up-all       통합 서버용: 위 + embed (KURE-v1 모델 폴더 EMBED_MODEL_DIR 필요)"
 	@echo "make db-init      서비스 스키마(app·rag·lg)·계정 3개·권한 생성 (반복 실행 안전)"
 	@echo "make db-app-schema 사용자·질의 이력·문서 표(app.users·app.qa_history·app.documents) 생성 (db-init 뒤, 반복 실행 안전)"
@@ -84,20 +82,6 @@ score:
 	$(PY) -m watt_ai.eval.score --reports $(REPORTS) --out "$(SCORE_OUT)"
 
 COMPOSE ?= docker compose
-N ?= 1
-ONE_DIR := out/compose-one
-
-agent-build:
-	$(COMPOSE) build agent
-
-# 평가자 명령 형식(/eval/in → /eval/out)을 재현한다. 특정 문항 ID를 적지 않고 N번째 줄을 쓴다.
-compose-one: agent-build
-	@rm -rf "$(ONE_DIR)" && mkdir -p "$(ONE_DIR)/in" "$(ONE_DIR)/out"
-	@$(PY) -c "from watt_data.paths import public_questions_path as p; print(p().read_text(encoding='utf-8').splitlines()[$(N)-1])" > "$(ONE_DIR)/in/q.jsonl"
-	$(COMPOSE) run --rm --no-deps --user "$$(id -u):$$(id -g)" \
-		-v "$(CURDIR)/$(ONE_DIR)/in:/eval/in:ro" -v "$(CURDIR)/$(ONE_DIR)/out:/eval/out" \
-		agent python run_batch.py --input /eval/in/q.jsonl --output /eval/out
-	@ls "$(ONE_DIR)/out"/*.json >/dev/null && echo "compose-one OK: $$(ls $(ONE_DIR)/out/*.json)"
 
 # ── 인프라 (docker compose) ─────────────────────────────────────────────────
 APP_SERVICES := postgres minio api web
@@ -183,10 +167,10 @@ embed-build:
 embed-up:
 	$(COMPOSE) --profile work up -d --wait embed
 
-embed-check: agent-build embed-up
+embed-check: embed-up
 	$(COMPOSE) run --rm --no-deps embed-check
 
-llm-check: agent-build
+llm-check:
 	$(COMPOSE) run --rm --no-deps llm-check
 
 ext-check:
