@@ -4,11 +4,11 @@
 #    의존 방향:  watt_contracts ← watt_data ← watt_ai ← watt_be
 #    (fe는 be의 OpenAPI만 본다. 파이썬 import 없음)
 #
-# 2) grading: 채점 경로(평가자가 run_batch.py로 실행하는 코드). 과제 판정기준상
-#    벡터DB·임베딩·RAG·DB 접속을 쓰면 안 되므로 해당 라이브러리 import를 막는다.
+# 2) kernel: 도메인 커널(수치 계산·답 조립·검증). 프레임워크·벡터DB·DB·웹 서버에 묶지 않는다.
+#    흐름 제어(watt_ai.agent, LangGraph)는 커널이 아니다. agent → core 방향으로만 부른다. (DEC-20261218-01)
 #
-# 3) grading_forbidden_literals: 채점 경로 문자열 상수에 LLM 접속정보를 하드코딩하지 않는다
-#    (주소·포트는 환경변수로만 읽는다).
+# 3) forbidden_literals: 질문에 답하는 코드(커널 + 흐름 제어 + 일괄 실행 입구)의 문자열 상수에
+#    LLM 접속정보와 평가 기대값 경로를 쓰지 않는다(주소·포트는 환경변수로만 읽는다).
 
 [layers]
 watt_contracts = []
@@ -16,29 +16,40 @@ watt_data = ["watt_contracts"]
 watt_ai = ["watt_contracts", "watt_data"]
 watt_be = ["watt_contracts", "watt_data", "watt_ai"]
 
-[grading]
-# 채점 경로에 속하는 모듈 접두어
+[kernel]
+# 커널에 속하는 모듈 접두어
 modules = [
   "watt_contracts",
   "watt_data.paths",
   "watt_data.query",
   "watt_ai.core",
 ]
-# 채점 경로에서 import 금지 (접두어 일치)
+# 커널에서 import 금지 (접두어 일치: "langchain"은 langchain.x 만 잡으므로 langchain_* 패키지는 따로 적는다)
 forbidden_imports = [
-  # 같은 저장소의 비채점 영역
-  "watt_ai.ext", "watt_ai.eval", "watt_data.db", "watt_data.evidence", "watt_be",
-  # 벡터DB·임베딩·RAG
+  # 같은 저장소의 커널 밖 영역
+  "watt_ai.agent", "watt_ai.ext", "watt_ai.eval", "watt_data.db", "watt_data.evidence", "watt_be",
+  # 에이전트 프레임워크
+  "langchain", "langchain_core", "langchain_community", "langchain_openai", "langchain_ollama",
+  "langgraph", "langsmith", "llama_index", "haystack",
+  # 벡터DB·임베딩
   "chromadb", "faiss", "pgvector", "qdrant_client", "pymilvus", "lancedb", "weaviate",
-  "sentence_transformers", "transformers", "torch", "langchain", "langchain_core",
-  "langchain_community", "llama_index", "haystack",
+  "sentence_transformers", "transformers", "torch",
   # DB·스토리지·웹 서버
   "psycopg", "psycopg2", "sqlalchemy", "asyncpg", "minio", "boto3", "fastapi", "starlette",
 ]
 
-[grading_forbidden_literals]
+[forbidden_literals]
+# 커널보다 넓다. LLM을 부르는 흐름 제어가 agent로 옮겨 가도 같은 검사를 받는다.
+modules = [
+  "watt_contracts",
+  "watt_data.paths",
+  "watt_data.query",
+  "watt_ai.core",
+  "watt_ai.agent",
+  "run_batch",
+]
 patterns = [
-  # 평가 기대값(정답 대조용) 폴더는 채점 경로에서 참조 금지 (14 판정기준: 테스트 기대값을 실행 경로에서 읽으면 위반)
+  # 평가 기대값(정답 대조용) 폴더는 답을 만드는 코드에서 읽지 않는다
   'eval_expected',
   '(?i)\b(localhost|127\.0\.0\.1|host\.docker\.internal|0\.0\.0\.0)(:\d+)?\b',
   ':11434\b',

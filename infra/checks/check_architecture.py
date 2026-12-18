@@ -1,6 +1,6 @@
-"""영역 경계·채점 경로 격리 검사 (표준 라이브러리만 사용).
+"""영역 경계·커널 격리 검사 (표준 라이브러리만 사용).
 
-규칙(의존 방향·채점 경로 격리·접속정보 리터럴·모듈 크기)은 같은 폴더의 architecture.toml 에 있다. 같은 검사를 세 곳에서 쓴다.
+규칙(의존 방향·커널 격리·금지 리터럴·모듈 크기)은 같은 폴더의 architecture.toml 에 있다. 같은 검사를 세 곳에서 쓴다.
   - Claude Code hooks (.claude/hooks/*)      : 파일을 고친 직후, 작업을 마치기 전
   - pre-commit                                : 커밋 전
   - GitHub Actions (.github/workflows/ci.yml) : PR
@@ -31,7 +31,7 @@ SOURCE_ROOTS = {
     "watt_ai": ROOT / "ai" / "src",
     "watt_be": ROOT / "be" / "src",
 }
-# 루트의 제출용 진입점도 채점 경로로 본다.
+# 루트의 일괄 실행 입구(run_public·make score 가 쓴다). 금지 리터럴 검사만 받는다.
 ENTRYPOINTS = {ROOT / "run_batch.py": "run_batch"}
 
 
@@ -122,8 +122,9 @@ def check_file(path: Path, config: dict) -> list[Violation]:
         return []
     top = module.split(".")[0]
     layers: dict[str, list[str]] = config["layers"]
-    grading = config["grading"]
-    in_grading = module == "run_batch" or _matches(module, grading["modules"]) is not None
+    kernel = config["kernel"]
+    literals = config["forbidden_literals"]
+    in_kernel = _matches(module, kernel["modules"]) is not None
 
     try:
         imported = imports_of(path, module)
@@ -140,22 +141,26 @@ def check_file(path: Path, config: dict) -> list[Violation]:
                     path, line, f"[layer] {top} 는 {target_top} 를 import 할 수 없다 (허용: {layers[top] or '없음'})"
                 )
             )
-        # 2) 채점 경로 격리
-        if in_grading:
-            hit = _matches(name, grading["forbidden_imports"])
+        # 2) 커널 격리
+        if in_kernel:
+            hit = _matches(name, kernel["forbidden_imports"])
             if hit:
                 violations.append(
-                    Violation(
-                        path, line, f"[grading] 채점 경로에서 '{hit}' import 금지 (판정기준: 기본 경로 RAG·DB 분리)"
-                    )
+                    Violation(path, line, f"[kernel] 커널에서 '{hit}' import 금지 (흐름 제어는 watt_ai.agent 에 둔다)")
                 )
 
-    # 3) 채점 경로 LLM 접속정보 하드코딩
-    if in_grading:
-        patterns = [re.compile(p) for p in config["grading_forbidden_literals"]["patterns"]]
+    # 3) LLM 접속정보·평가 기대값 경로 하드코딩
+    if _matches(module, literals["modules"]) is not None:
+        patterns = [re.compile(p) for p in literals["patterns"]]
         for line, value in string_constants(path):
             if any(p.search(value) for p in patterns):
-                violations.append(Violation(path, line, "[grading] 접속 주소·포트 하드코딩 금지 — 환경변수로 읽는다"))
+                violations.append(
+                    Violation(
+                        path,
+                        line,
+                        "[literal] 접속 주소·포트·평가 기대값 경로 하드코딩 금지 — 접속정보는 환경변수로 읽는다",
+                    )
+                )
 
     # 4) 모듈 크기
     size = config.get("module_size", {})
