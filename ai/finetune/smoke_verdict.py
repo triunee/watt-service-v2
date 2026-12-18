@@ -38,7 +38,7 @@ class Verdict:
 def judge(manifest: dict, price: float, train_rows: int = TRAIN_ROWS) -> Verdict:
     """manifest(train_lora --max-steps 결과)와 시간당 단가 → 판정. 순수 함수."""
     if price <= 0:
-        raise ValueError("GPU 단가는 양수여야 한다(실제로 빌린 GPU의 시간당 $)")
+        raise ValueError("GPU 단가는 양수여야 한다(콘솔에 표시된, 빌린 GPU의 시간당 $)")
     steps_run = manifest.get("max_steps") or 0
     runtime = manifest.get("train_runtime_s")
     if steps_run <= 0 or not runtime:
@@ -83,7 +83,7 @@ def verdict_line(v: Verdict) -> str:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="smoke_verdict.py")
     ap.add_argument("manifest", type=Path)
-    ap.add_argument("--price", type=float, required=True, help="실제로 빌린 GPU의 시간당 단가($)")
+    ap.add_argument("--price", type=float, required=True, help="콘솔에 표시된, 빌린 GPU의 시간당 단가($)")
     ap.add_argument("--train-rows", type=int, default=TRAIN_ROWS)
     args = ap.parse_args(argv)
     try:
