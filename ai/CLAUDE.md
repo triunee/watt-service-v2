@@ -77,6 +77,7 @@ watt_ai/core/
 - **도구 선언과 계획 프롬프트 `plan_v2`는 고정이다.** 바꾸면 학습 데이터와 평가셋을 다시 만들어야 한다.
 - "질문 1개 → 06 답 1개" 일괄 실행 입구(`run_batch.py`)를 유지한다. `run_public`·`make score`가 쓴다.
 - 커널이나 흐름 제어를 바꾸면 `uv run python -m watt_ai.eval.run_public --report out/public.json`으로 공개 20건을 돌려 분포를 PR에 적는다. 문항별 로그는 리포트 옆 `out/public.run.jsonl`에 모인다.
+- 답이 바뀌면 안 되는 구조 변경은 재생 비교로 확인한다: 바꾸기 전과 후에 `python -m watt_ai.eval.replay run --plans <저장한 계획…> --out …`을 돌리고 `compare`로 맞춘다. 모델을 부르지 않아 1분 안에 끝난다. 재생이 지나지 않는 갈래는 `eval/replay/recorded.py`에 적혀 있다.
 - 공개 질문 원문·정답을 테스트 기대값으로 쓰지 않는다. 테스트는 합성 질의(패러프레이즈)와 독립 계산으로 만든다. `eval/leakage.py`가 검사한다.
 
 ## 작업 절차
