@@ -33,6 +33,7 @@ watt_ai/core/
 ├─ attempts.py       계획 시도 기록(Attempt·Trace, 추적 로그 재료)
 ├─ stage_timing.py   처리 단계 시간(도구·응답·검증, `Trace.timing` → 검증로그 L3). 기록만, `logs/`·답 JSON에는 넣지 않음
 ├─ count_check.py   실행 후 판정: 최종 계획이 "N기" 설비를 다 계산했는지(빠지면 차단)
+├─ condition_gap.py 실행 후 판정: 예비 경로가 질문의 조건("5mm 이상인 날")을 빠뜨렸는지(빠지면 차단)
 ├─ substitution.py   예비 경로 대체 판정: 규칙 호출이 오류 호출의 요청 부분(도구·지표·기간·설비)을 전부 대신하는지
 ├─ hints.py          결정론적 헬퍼: 설비 별칭 → ID 후보, "N기" 해석
 ├─ hints_period.py   결정론적 헬퍼: 기간 파싱

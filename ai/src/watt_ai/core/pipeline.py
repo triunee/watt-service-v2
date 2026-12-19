@@ -16,6 +16,7 @@
 - 도구 오류가 남으면 status를 낼 수 없다(판정기 계약 v2.2). 오류를 지우고 일부만 답하지 않는다(L5).
   예외는 결과 기반 후속 단계(`followup`) 하나다. 그 단계가 실패하면 1단계 결과로 `partial`을 낸다(DEC-20261031-01 결정 4).
 - 최종 계획을 실행한 설비가 질문의 "N기" 설비를 다 덮지 못하면 일부 설비 합계를 답으로 내지 않고 차단한다(`scope_gap`).
+- 예비 경로 계획이 질문의 조건을 빠뜨리면 조건 없는 값을 답으로 내지 않고 차단한다(`condition_gap`).
 - 조립한 답이 검증(06 스키마·source_ref·요약 숫자 추적·caveat 일관성)을 못 넘으면 재계획 없이 차단한다.
 - 인자 검증(`check`)은 재계획 기회가 남은 LLM 계획에만 적용한다. 지적된 호출은 실행하지 않고 재계획에 넘긴다.
   마지막 LLM 계획에는 `guard`(틀린 조건이 확실한 것만 본다)를 적용하고, 지적이 나오면 예비 경로로 간다.
@@ -39,12 +40,12 @@ from watt_data.query.frames import Frames
 from watt_data.query.judgement import FACILITIES, CallRecord, Judgement, judge
 
 from .attempts import Attempt, Trace
-from .block_reason import DROPPED_REQUEST, SCOPE_INCOMPLETE
+from .block_reason import CONDITION_DROPPED, DROPPED_REQUEST, SCOPE_INCOMPLETE
 from .composer import Composer, apply_narration, narrate
 from .execution import ExecutedCall, Runner, execute, feedback
 from .finalize import AnswerInvalid, build, passes, validate
 from .followup import FollowUp, MissingMetrics, RuleFollow, follow_up
-from .planning import Plan, Planner, ToolFeedback
+from .planning import Plan, PlannedCall, Planner, ToolFeedback
 from .planning.llm import PlanUnavailable
 from .stage_timing import StageClock
 from .substitution import drops_request, substitute
@@ -55,12 +56,13 @@ TIE_NOTE = "순위 경계값과 같은 날을 포함해 집계했다"
 REFUSE = "refuse"
 PlanFix = Callable[[str, Plan], Plan]
 PlanCheck = Callable[[str, Plan, Frames], Mapping[int, ToolError]]
+ConditionGap = Callable[[str, Sequence[PlannedCall]], bool]
 ScopeGap = Callable[[str, Sequence[Sequence[str]], Frames], tuple[str, ...]]
 
 
 class PipelineError(Exception):
     """답을 만들지 못함. `code`: tool_error · no_calls · not_implemented · plan_unavailable ·
-    schema_invalid · not_traceable · caveats_invalid · facility_scope_incomplete."""
+    schema_invalid · not_traceable · caveats_invalid · facility_scope_incomplete · condition_dropped."""
 
     def __init__(
         self,
@@ -106,6 +108,7 @@ def run(
     check: PlanCheck | None = None,
     guard: PlanCheck | None = None,
     scope_gap: ScopeGap | None = None,
+    condition_gap: ConditionGap | None = None,
     missing: MissingMetrics | None = None,
     rule_follow: RuleFollow | None = None,
     repair: PlanFix | None = None,
@@ -138,6 +141,8 @@ def run(
             if judgement.status is None:
                 code = "tool_error" if judgement.tool_errors else "no_calls"
                 raise PipelineError(code, f"계획 {len(trace.attempts)}회 뒤에도 status를 정할 수 없다({code})", trace)
+            if reason and judgement.status != "refused" and condition_gap and condition_gap(question, final.plan.calls):
+                raise PipelineError(CONDITION_DROPPED, "예비 경로 계획에 질문의 조건이 없다", trace)
             missing = scope_gap(question, _used_facilities(final), frames) if scope_gap else ()
             if missing:
                 raise PipelineError(

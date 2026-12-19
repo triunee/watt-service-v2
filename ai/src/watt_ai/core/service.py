@@ -5,7 +5,7 @@
 실패는 `AnswerError`로 내고 `exit_code`·`code`는 run_batch 종료 코드·stderr JSON 계약을 따른다.
 
     3 not_implemented        구현되지 않은 도구 호출(바로 차단)
-    5 schema_invalid 등      06 스키마·숫자 추적·caveat 일관성 실패, "N기" 설비 누락(재계획 없이 차단)
+    5 schema_invalid 등      06 스키마·숫자 추적·caveat 일관성 실패, "N기" 설비 누락, 예비 경로의 조건 누락(재계획 없이 차단)
     6 tool_error_exhausted   재계획·예비 경로 뒤에도 도구 오류(또는 대신하지 못한 오류 호출)가 남음
     7 other_error            예상하지 못한 예외
     8 no_calls               실패한 호출 없이 계획이 빔
@@ -23,8 +23,9 @@ from typing import Any
 from watt_data.query.frames import Frames, load_frames
 from watt_data.query.selection import SUPPORTED_END, SUPPORTED_START
 
-from .block_reason import INTERNAL_ERROR, SCOPE_INCOMPLETE, BlockReason, describe
+from .block_reason import CONDITION_DROPPED, INTERNAL_ERROR, SCOPE_INCOMPLETE, BlockReason, describe
 from .composer import Composer, LLMComposer
+from .condition_gap import drops_condition
 from .config import LLMSettings, llm_settings
 from .count_check import CountCheck
 from .followup import RuleFollow
@@ -49,6 +50,7 @@ EXIT_CODES = {
     "not_traceable": 5,
     "caveats_invalid": 5,
     SCOPE_INCOMPLETE: 5,
+    CONDITION_DROPPED: 5,
     "tool_error": 6,
     "plan_unavailable": 7,
     "no_calls": 8,
@@ -169,6 +171,7 @@ def pipeline_options(frames: Frames) -> dict[str, Any]:
         "check": HintCheck(),
         "guard": impossible_conditions,
         "scope_gap": CountCheck(),
+        "condition_gap": drops_condition,
         "missing": missing_metrics,
         "rule_follow": rule_follow(frames),
         "repair": PlanRepair.from_frames(frames),

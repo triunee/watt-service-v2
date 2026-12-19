@@ -32,6 +32,7 @@ _VALIDATION = {
 DROPPED_REQUEST = "request_dropped"
 MAX_THRESHOLD = 1e12  # 넘으면(무한대·아주 큰 정수 포함) LLM 인자를 문장에 옮기지 않는다
 SCOPE_INCOMPLETE = "facility_scope_incomplete"
+CONDITION_DROPPED = "condition_dropped"
 
 
 @dataclass(frozen=True)
@@ -58,6 +59,9 @@ def describe(code: str, trace: Trace, kind: str | None = None, rule_errors: tupl
         missing = ", ".join(rule_errors)
         text = f"질문의 설비 수를 모두 계산하지 못해(빠진 설비: {missing}) 일부 설비 값을 답으로 내지 않았습니다."
         return BlockReason(SCOPE_INCOMPLETE, text)
+    if code == CONDITION_DROPPED:
+        text = f"{_lead(trace)}예비 계획은 질문의 조건을 반영하지 못해, 조건을 뺀 값을 답으로 내지 않았습니다."
+        return BlockReason(CONDITION_DROPPED, text)
     if code == "not_implemented":
         missing = [c for c in _failed_calls(trace) if getattr(c.result, "code", None) == "not_implemented"]
         tool = _tool_name(missing[0]) if missing else "요청한"
