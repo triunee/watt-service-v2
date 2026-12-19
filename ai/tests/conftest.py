@@ -22,6 +22,7 @@ def _load_helper(name: str) -> None:
 _load_helper("multiturn_fakes")
 _load_helper("assembly_fakes")
 _load_helper("graph_fakes")
+_load_helper("detail_fakes")
 
 
 @pytest.fixture
