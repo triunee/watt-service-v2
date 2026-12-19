@@ -5,7 +5,18 @@ from __future__ import annotations
 from graph_fakes import GOOD, llm_plan, state
 from langgraph.graph import END
 
-from watt_ai.agent.routes import EXECUTE, FOLLOW_UP, PLAN, RULES, after_execute, after_plan
+from watt_ai.agent.routes import (
+    COMPOSE,
+    EXECUTE,
+    FOLLOW_UP,
+    PLAN,
+    RULES,
+    VALIDATE,
+    after_compose,
+    after_execute,
+    after_plan,
+    after_rules,
+)
 from watt_ai.agent.state import Failure
 from watt_ai.core.planning import ToolFeedback
 
@@ -39,3 +50,13 @@ def test_reason_wins_over_feedback():
 
 def test_failure_ends_first():
     assert after_execute(state(feedback=HINT, failure=Failure("not_implemented", "합성"))) == END
+
+
+def test_rules_go_to_compose_unless_failed():
+    assert after_rules(state(fallback_reason="timeout")) == COMPOSE
+    assert after_rules(state(failure=Failure("no_calls", "합성"))) == END
+
+
+def test_compose_goes_to_validate_unless_failed():
+    assert after_compose(state()) == VALIDATE
+    assert after_compose(state(failure=Failure("condition_dropped", "합성"))) == END
