@@ -163,10 +163,28 @@ def test_true_relation_passes(sentence, facts):
         ("[[기간1]] 발전량은 [[1]]에서 [[기간2]] [[3]]로 감소했습니다.", TWO_MONTHS),
         ("[[기간1]] 발전량 [[1]]은 추정 정산액 [[5]]보다 적습니다.", TWO_MONTHS),  # 견줄 수 없는 항목끼리
         ("[[설비2]] 발전량은 [[2]]로 높은 편입니다.", BY_FACILITY),  # 읽지 못한다
+        ("흐린 날이 이어져 발전이 부진했습니다.", BY_FACILITY),  # 견줄 수치가 없는 평가
     ],
 )
 def test_false_or_unreadable_relation_fails(sentence, facts):
     assert has_wrong_relation(sentence, facts)
+
+
+@pytest.mark.parametrize("word", ["적습니다", "적으며", "적으나", "적어", "적다", "작으며", "작아", "작음", "낮으며"])
+def test_every_ending_of_small_is_read(word):
+    assert has_wrong_relation(f"[[설비2]]가 [[2]]로 가장 {word}", BY_FACILITY)
+    assert not has_wrong_relation(f"[[설비4]]가 [[4]]로 가장 {word}", BY_FACILITY)
+
+
+@pytest.mark.parametrize("word", ["많으며", "크나", "크면", "큽니다", "큼", "컸으며", "높아"])
+def test_every_ending_of_large_is_read(word):
+    assert has_wrong_relation(f"[[설비4]]가 [[4]]로 가장 {word}", BY_FACILITY)
+    assert not has_wrong_relation(f"[[설비2]]가 [[2]]로 가장 {word}", BY_FACILITY)
+
+
+@pytest.mark.parametrize("word", ["줄면서", "줄어", "급감했고", "급락했습니다"])
+def test_every_ending_of_decrease_is_read(word):
+    assert has_wrong_relation(f"[[기간1]] 발전량은 [[1]]에서 [[기간2]] [[3]]로 {word}", TWO_MONTHS)
 
 
 # --- 빈칸 6. 추정 없는 원인 ---
@@ -218,3 +236,34 @@ def test_check_accepts_good_text():
 )
 def test_one_bad_sentence_rejects_the_whole_text(bad, reason):
     assert check(f"{GOOD} {bad}", BY_FACILITY) == reason
+
+
+@pytest.mark.parametrize("tail", ["[[설비3]]은", "[[설비3]] 발전량은 [[3]]", "[[설비3]] 발전량은 [[3]]입니다"])
+def test_cut_off_text_fails(tail):
+    assert check(f"{GOOD} {tail}", BY_FACILITY) == "cut_off"
+
+
+@pytest.mark.parametrize(
+    "unit", [" kWh입니다", "kWh로 집계됐습니다", " (kWh)입니다", "원입니다", " 원입니다", "일입니다"]
+)
+def test_unit_written_again_fails(unit):
+    assert check(f"[[설비2]] 발전량은 [[2]]{unit}.", BY_FACILITY) == "unit"
+
+
+def test_label_after_value_is_not_a_unit():
+    assert check("[[기간1]] 발전량 기간 합계는 [[1]] 그리고 일 평균은 [[2]]입니다.", TWO_MONTHS) is None
+    assert check("[[기간1]] 발전량 기간 합계 [[1]] 일 평균 [[2]]입니다.", TWO_MONTHS) is None
+
+
+def test_name_without_space_is_the_same_name():
+    assert check("[[기간1]] 발전량 일평균은 [[2]]입니다.", TWO_MONTHS) is None
+    assert check("[[기간1]] 발전량 일평균은 [[1]]입니다.", TWO_MONTHS) == "wrong_name"
+
+
+@pytest.mark.parametrize("bad", ["데이터 시작일은 [[기간1]]입니다.", "대상은 [[설비3]]이고 문제가 없습니다."])
+def test_scope_written_as_a_value_fails(bad):
+    assert check(f"{GOOD} {bad}", BY_FACILITY) == "stray_name"
+
+
+def test_suggestion_may_name_a_facility():
+    assert check(f"{GOOD} [[설비3]]의 월별 흐름도 이어서 확인할 수 있습니다.", BY_FACILITY) is None

@@ -149,7 +149,8 @@ def vocabulary_of(facts: Sequence[Fact]) -> dict[str, tuple[str, str]]:
     derived = [x for x in (DIFFERENCE, RATIO) if any(x in f.names[LABEL] for f in facts)]
     for label in [w for w, (kind, _) in words.items() if kind == LABEL and w not in derived]:
         words |= {f"{label} {x}": (LABEL, x) for x in derived}
-    return words
+    # 띄어쓰기만 다른 이름도 같은 이름으로 읽는다(`일평균` = `일 평균`)
+    return {word.replace(" ", ""): name for word, name in words.items()} | words
 
 
 def _unspoken(figure: Mapping[str, Any]) -> bool:

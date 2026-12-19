@@ -14,7 +14,7 @@ LLM 실패나 검사 탈락은 답을 막지 않고 `detail_answer`만 비운다
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from importlib.resources import files
 from typing import Any, Protocol
@@ -39,8 +39,8 @@ class DetailWriter(Protocol):
     @property
     def prompt_version(self) -> str: ...
 
-    def write(self, question: str, status: str, sheet: FactSheet, caveats: Sequence[str]) -> str:
-        """사실 목록 → 자리표시자 문장. 실패는 `LLMError`."""
+    def write(self, question: str, status: str, sheet: FactSheet) -> str:
+        """사실 목록 → 자리표시자 문장. 실패는 `LLMError`. 데이터 한계는 요약이 말하므로 넘기지 않는다."""
         ...
 
 
@@ -78,11 +78,10 @@ class LLMDetailWriter:
     def model(self) -> str:
         return self.client.model
 
-    def write(self, question: str, status: str, sheet: FactSheet, caveats: Sequence[str]) -> str:
+    def write(self, question: str, status: str, sheet: FactSheet) -> str:
         values = {
             "{question}": question,
             "{status}": status,
-            "{caveats}": ", ".join(caveats) or "없음",
             "{facts}": "\n".join(sheet.lines()),
         }
         user = self.user
@@ -100,7 +99,7 @@ def write_detail(
 ) -> DetailResult:
     """LLM 호출 → 커널 검사(`check`) → 자리 채우기(`fill`) → 06 재검증(`accepts`)."""
     try:
-        raw = writer.write(answer["question"], answer["status"], sheet, answer.get("data_caveats") or ())
+        raw = writer.write(answer["question"], answer["status"], sheet)
     except LLMError as error:
         return DetailResult(None, f"empty:{error.reason}")
     reply = raw.strip()

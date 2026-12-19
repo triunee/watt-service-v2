@@ -110,6 +110,16 @@ def test_prompt_sent_to_llm_contains_no_raw_figure_digits(graph_frames):
     assert "[[1]]" in user_message and "kWh" not in user_message and "BR-PV01" not in user_message
 
 
+def test_prompt_leaves_caveats_to_the_summary(graph_frames):
+    client = FakeClient(lambda _m: "[[기간1]] [[설비1]] 발전량 기간 합계는 [[1]]입니다.")
+    ctx = runtime(graph_frames, detail=LLMDetailWriter.from_client(client))
+    before = validated(graph_frames, ctx, GOOD)
+    before["answer"]["data_caveats"] = ["CAPACITY_FACTOR_SIMPLE", "ZERO_OR_MISSING_DAYS"]
+    detail_node(before, ctx)
+    user_message = client.calls[0]["messages"][1]["content"]
+    assert "CAPACITY_FACTOR" not in user_message and "{" not in user_message
+
+
 @pytest.mark.parametrize(
     ("respond", "expected"),
     [
