@@ -29,7 +29,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
@@ -41,7 +41,7 @@ from watt_data.query.judgement import FACILITIES, CallRecord, Judgement, judge
 
 from ..core.execution import ExecutedCall, Runner, execute, feedback
 from ..core.finalize import AnswerInvalid, build, passes, validate
-from ..core.planning import Plan, PlannedCall, Planner, ToolFeedback
+from ..core.planning import Plan, Planner, ToolFeedback
 from ..core.substitution import drops_request, substitute
 from .attempts import Attempt, Trace
 from .block_reason import CONDITION_DROPPED, DROPPED_REQUEST, SCOPE_INCOMPLETE
@@ -49,15 +49,12 @@ from .composer import Composer, apply_narration, narrate
 from .followup import FollowUp, MissingMetrics, RuleFollow, follow_up
 from .planner import PlanUnavailable
 from .stage_timing import StageClock
+from .state import ConditionGap, PlanCheck, PlanFix, ScopeGap
 
 MAX_PLANS = 2
 NOT_IMPLEMENTED = "not_implemented"
 TIE_NOTE = "순위 경계값과 같은 날을 포함해 집계했다"
 REFUSE = "refuse"
-PlanFix = Callable[[str, Plan], Plan]
-PlanCheck = Callable[[str, Plan, Frames], Mapping[int, ToolError]]
-ConditionGap = Callable[[str, Sequence[PlannedCall]], bool]
-ScopeGap = Callable[[str, Sequence[Sequence[str]], Frames], tuple[str, ...]]
 
 
 class PipelineError(Exception):
