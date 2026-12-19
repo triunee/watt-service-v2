@@ -9,7 +9,7 @@
 - `watt_ai.core` = **커널**: 도구 실행, 인자 검사, 답 조립, caveat 판정, 06 검증. 순수 계산·검증이라 LangChain·LangGraph·DB·웹 서버를 import 하지 않는다.
 - `watt_ai.agent` = **흐름 제어와 LLM 호출**: 계획 → 실행 → 재계획 → 예비 경로 → 판정 → 조립 → 검증의 순서, 환경변수, 시각, 로그. 커널이 아니라서 LangChain·LangGraph를 쓸 수 있다. 부르는 방향은 `agent → core`뿐이다.
 - **나누는 기준:** LLM·환경변수·시계·파일을 쓰거나 "다음에 무엇을 할지" 정하면 `agent`, 입력만으로 결과가 정해지면 `core`.
-- 코어 재구성 중이다. 지금 `agent`는 파일만 옮긴 상태고(로직 그대로), `pipeline.py`를 LangGraph 그래프로 바꾸는 일과 상세 설명(`detail_answer`) 작성은 남아 있다.
+- 코어 재구성 중이다. 흐름은 LangGraph 그래프로 바꿨고, LLM 클라이언트 교체·설정 통합·상세 설명(`detail_answer`) 작성은 남아 있다.
 - 근거: `docs/decisions/DEC-20261218-01`. `infra/checks/architecture.toml`의 `[kernel]`·`[forbidden_literals]`가 검사한다.
 
 | 위치 | 커널 | 내용 |
@@ -30,7 +30,18 @@
 watt_ai/agent/
 ├─ cli.py             입출력만: 입력 JSONL 파싱 → service.answer → 답 JSON 쓰기·종료 코드
 ├─ service.py         조립: Frames·계획기(LLM 주 + 규칙 예비)·인자 검증 → pipeline, PipelineError → 종료 코드
-├─ pipeline.py        흐름 제어: 계획 → 실행 → 재계획 1회 → 예비 경로 1회 → 판정 → 조립 → 검증, 시도 기록(Trace)
+├─ pipeline.py        입구 `run`: 문맥을 만들어 그래프를 부르고, 마지막 상태를 답(PipelineRun)이나 PipelineError로 바꾼다. 흐름 규칙은 이 파일 머리말에 있다
+├─ graph.py           노드를 갈림길로 잇는다(순서만)
+├─ routes.py          갈림길: 상태만 보고 다음 노드를 고르는 순수 함수
+├─ state.py           상태 `TurnState`(노드끼리 돌려 보는 값), 문맥 `TurnContext`(데이터·계획기·판정 함수·시계), 실패 `Failure`, `MAX_PLANS`
+├─ nodes/             노드 하나 = 파일 하나. 바뀐 칸만 돌려준다
+│  ├─ plan.py         LLM 계획과 바로잡기. 계획을 못 내면 `fallback_reason`
+│  ├─ execute.py      인자 검사(첫 계획 `check`, 마지막 계획 `guard`) → 도구 실행 → 시도 기록
+│  ├─ rules.py        예비 경로 1회: 규칙 계획 실행, 오류 호출을 대신하는지, 지적받은 `refuse` 복원
+│  ├─ follow_up.py    후속 호출(`followup.py`)을 부르고 답에 쓸 호출을 정한다
+│  ├─ compose.py      status·한계 판정 → 조건·설비 누락 차단 → 답 조립
+│  ├─ validate.py     06 검증
+│  └─ attempt_checks.py  시도 기록에 남은 오류 판단(`execute`·`rules` 공용, 노드 아님)
 ├─ followup.py        결과 기반 후속 계획: 순위 결과를 이어받는 호출을 코드로 먼저 만들고, 안 되면 LLM에 한 번 더 묻는다
 ├─ planner.py         LLM 도구 계획(주 경로). 실패는 PlanUnavailable.reason = connection·timeout·bad_response·empty_plan
 ├─ timed.py           계획 LLM 호출 시간 측정 감싸개(`llm_latency_ms`)
@@ -43,6 +54,17 @@ watt_ai/agent/
 ├─ runlog.py          logs/ JSONL(문항당 1줄, `<output>/logs/run.jsonl`). `cli`에서만 부른다
 └─ config.py          환경변수
 ```
+
+```
+시작 → plan → execute → follow_up → compose → validate → 끝
+         │ ↖재계획┘ │                  ↑
+         └───→ rules(예비 경로) ────────┘        execute·rules·compose는 실패하면 바로 끝
+```
+
+- **노드를 고칠 때:** 상태를 직접 바꾸지 않고 바뀐 칸만 돌려준다. `attempts`만 쌓이므로 이번 시도 하나만 담는다.
+- **실패는 던지지 않는다.** `failure` 칸에 `Failure`를 적으면 갈림길이 끝으로 보낸다. 예외로 던지면 시도 기록이 사라진다.
+- 데이터·LLM·시계는 상태가 아니라 문맥에 둔다. 새 노드는 `nodes/<이름>.py` 1개 + `graph.py`에 잇는 줄 + `tests/test_node_<이름>.py`.
+- LangSmith 추적은 `run`이 끈다. 질문이 외부로 나가지 않게 하려는 것이니 켜지 않는다.
 
 ## core 모듈 구조
 

@@ -1,4 +1,6 @@
-"""흐름 제어: 계획 → 실행 → (도구 오류면 재계획) → (필요하면 예비 경로) → 판정 → 조립 → 요약 → 검증.
+"""질문 하나에 답하는 입구(`run`)와 흐름 규칙. 순서는 그래프(`graph`)가, 단계마다 하는 일은 `nodes/`가 맡는다.
+
+계획 → 실행 → (도구 오류면 재계획) → (필요하면 예비 경로) → 판정 → 조립 → 요약 → 검증.
 
 - 주 계획기는 최대 `MAX_PLANS`번(첫 계획 + 도구 오류 재계획 1회, DEC-20261031-01 결정 4).
 - 예비 경로(`fallback`, 규칙 해석기)는 문항당 1회, DEC-20261027-03 "예비 경로 발동 조건"대로만 쓴다.
@@ -6,7 +8,7 @@
   재계획 1회 뒤에도 도구 오류(`tool_error`). `not_implemented` 도구 오류는 발동하지 않고 바로 차단한다.
   `refuse` 호출, 06 스키마·숫자 추적 실패는 계획 문제가 아니라 발동하지 않는다.
 - 도구 오류 뒤 예비 경로: 규칙 계획이 오류 호출의 요청 부분을 전부 대신하지 않으면(`substitution`) 그 오류 호출을
-  판정기 입력에 남긴다 → status None → `PipelineError("tool_error")`(종료 코드 6). 대체 관계는 `replacements`에 남긴다.
+  판정기 입력에 남긴다 → status None → 실패 `tool_error`(종료 코드 6). 대체 관계는 `replacements`에 남긴다.
   답은 규칙 계획만으로 만든다(앞 LLM 계획의 성공 호출은 섞지 않는다 — 계획 출처 `rules` 하나).
   도구 오류가 남은 채 규칙 계획이 앞 시도들에서 실행한 호출을 잇지 못하면(`drops_request`) 그 요청이 사라지므로 차단한다.
 - 재계획이 도구 오류 없이 끝나도 앞 시도의 오류 호출을 전부 대신하지 못하면 예비 경로로 간다(같은 대체 기준).
@@ -23,41 +25,37 @@
 - 서술기(`composer`)가 있으면 템플릿 요약을 LLM이 다시 쓴다. 다시 쓴 답이 검증을 못 넘으면 템플릿으로 둔다(차단하지 않는다).
 - `validation`은 실측이다. `meta.retry_count`는 06 출력 스키마 재시도 수라 0이고, 계획 재시도 수는 `PipelineRun`에 남긴다(L4).
 - 처리 단계 시간(`stage_timing`: 도구·응답·검증)은 `Trace.timing`에 기록만 한다. 분기·답 JSON에는 쓰지 않는다.
-파일·로그 입출력은 하지 않는다(`cli`·`runlog` 몫). 실패에도 시도 기록을 `PipelineError.trace`로 넘긴다.
+- 파일·로그 입출력은 하지 않는다(`cli`·`runlog` 몫). 실패에도 시도 기록을 `PipelineError.trace`로 넘긴다.
+- 그래프 안의 실패는 예외가 아니라 상태의 `failure`다. `run`이 마지막에 `PipelineError`로 바꾼다.
+- 질문이 외부로 나가지 않게, 환경변수로 LangSmith 추적이 켜져 있어도 그래프를 도는 동안은 끈다.
 """
 
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from langsmith import tracing_context
+
 from watt_data.query import registry
-from watt_data.query.common import ToolError, ToolResult
 from watt_data.query.frames import Frames
-from watt_data.query.judgement import FACILITIES, CallRecord, Judgement, judge
+from watt_data.query.judgement import Judgement
 
-from ..core.execution import ExecutedCall, Runner, execute, feedback
-from ..core.finalize import AnswerInvalid, build, passes, validate
-from ..core.planning import Plan, PlannedCall, Planner, ToolFeedback
-from ..core.substitution import drops_request, substitute
+from ..core.execution import Runner
+from ..core.planning import Planner
 from .attempts import Attempt, Trace
-from .block_reason import CONDITION_DROPPED, DROPPED_REQUEST, SCOPE_INCOMPLETE
-from .composer import Composer, apply_narration, narrate
-from .followup import FollowUp, MissingMetrics, RuleFollow, follow_up
-from .planner import PlanUnavailable
+from .composer import Composer
+from .followup import MissingMetrics, RuleFollow
+from .graph import turn_graph
 from .stage_timing import StageClock
+from .state import MAX_PLANS, ConditionGap, PlanCheck, PlanFix, ScopeGap, TurnContext, TurnState, start_state
 
-MAX_PLANS = 2
-NOT_IMPLEMENTED = "not_implemented"
-TIE_NOTE = "순위 경계값과 같은 날을 포함해 집계했다"
-REFUSE = "refuse"
-PlanFix = Callable[[str, Plan], Plan]
-PlanCheck = Callable[[str, Plan, Frames], Mapping[int, ToolError]]
-ConditionGap = Callable[[str, Sequence[PlannedCall]], bool]
-ScopeGap = Callable[[str, Sequence[Sequence[str]], Frames], tuple[str, ...]]
+__all__ = ["MAX_PLANS", "PipelineError", "PipelineRun", "run"]
+
+RECURSION_LIMIT = 12  # 무한 반복을 막는 안전장치. 가장 긴 길이 7단계다. 재계획 횟수는 `MAX_PLANS`가 정한다
 
 
 class PipelineError(Exception):
@@ -116,181 +114,46 @@ def run(
     clock: Callable[[], float] = time.perf_counter,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> PipelineRun:
-    started, generated_at = clock(), now()
     stages = StageClock(clock)  # 기록만 한다. 실패해도 도달한 단계 시간을 `PipelineError.trace`에 붙인다
-    runner = stages.timed(runner)
-    try:
-        attempts: list[Attempt] = []
-        reason = _plan_and_execute(question, planner, frames, runner, (check, guard), attempts, repair)
-        trace = Trace(tuple(attempts))
-        records: list[CallRecord]
-        step = FollowUp()
-        if reason is None:
-            first = attempts[-1]
-            step = follow_up(question, planner, first, frames, runner, MAX_PLANS - len(attempts), missing, rule_follow)
-            attempts += step.attempts
-            trace = Trace(tuple(attempts), follow_ups=len(step.attempts), follow_up_failed=step.failed)
-            final = _with_follow_up(first, step)
-            records = [item.record() for item in final.executed]
-        else:
-            final, records, trace = _fall_back(question, fallback, frames, runner, attempts, reason)
-        with stages.stage("compose"):
-            judgement = judge(records, frames)
-            if step.failed and judgement.status == "answered":
-                judgement = replace(judgement, status="partial")
-            if judgement.status is None:
-                code = "tool_error" if judgement.tool_errors else "no_calls"
-                raise PipelineError(code, f"계획 {len(trace.attempts)}회 뒤에도 status를 정할 수 없다({code})", trace)
-            if reason and judgement.status != "refused" and condition_gap and condition_gap(question, final.plan.calls):
-                raise PipelineError(CONDITION_DROPPED, "예비 경로 계획에 질문의 조건이 없다", trace)
-            missing = scope_gap(question, _used_facilities(final), frames) if scope_gap else ()
-            if missing:
-                raise PipelineError(
-                    SCOPE_INCOMPLETE, f"질문의 설비 중 계산에서 빠짐: {', '.join(missing)}", trace, rule_errors=missing
-                )
-            clauses = (TIE_NOTE,) if step.tie else ()
-            answer, parts = build(
-                query_id, question, final.plan, final.executed, judgement, frames, generated_at, clauses
-            )
-            if composer is not None:
-                narration = narrate(answer, parts, composer, lambda a: passes(a, final.plan, judgement, frames))
-                trace = replace(trace, narration=apply_narration(answer, narration, composer))
-        answer["meta"]["latency_ms"] = max(0, int((clock() - started) * 1000))
-        try:
-            with stages.stage("validate"):
-                validate(answer, final.plan, judgement, frames)
-        except AnswerInvalid as error:
-            raise PipelineError(error.code, str(error), trace, rule_errors=error.rule_errors) from error
-    except PipelineError as error:
-        error.trace = replace(error.trace, timing=stages.to_dict())
-        raise
-    trace = replace(trace, timing=stages.to_dict())
-    return PipelineRun(answer, trace.attempts, judgement, trace)
+    started, generated_at = clock(), now()
+    context = TurnContext(
+        planner=planner,
+        frames=frames,
+        runner=stages.timed(runner),
+        stages=stages,
+        clock=clock,
+        started=started,
+        generated_at=generated_at,
+        fallback=fallback,
+        check=check,
+        guard=guard,
+        scope_gap=scope_gap,
+        condition_gap=condition_gap,
+        missing=missing,
+        rule_follow=rule_follow,
+        repair=repair,
+        composer=composer,
+    )
+    with tracing_context(enabled=False):
+        state = turn_graph().invoke(
+            start_state(query_id, question), {"recursion_limit": RECURSION_LIMIT}, context=context
+        )
+    trace, failure = _trace(state, stages), state["failure"]
+    if failure:
+        raise PipelineError(failure.code, failure.message, trace, failure.kind, failure.rule_errors)
+    return PipelineRun(state["answer"], trace.attempts, state["judgement"], trace)
 
 
-def _with_follow_up(first: Attempt, step: FollowUp) -> Attempt:
-    """판정·조립에 넣을 시도: 1단계 호출 + 후속 호출(DEC-20261031-01 결정 4)."""
-    if not step.executed:
-        return first
-    calls = first.plan.calls + tuple(item.call for item in step.executed)
-    return Attempt(replace(first.plan, calls=calls), first.executed + step.executed)
-
-
-def _used_facilities(attempt: Attempt) -> list[tuple[str, ...]]:
-    """값을 계산한 호출마다 펼친 설비 ID. 기상·SMP처럼 설비 값이 아닌 호출은 비어 있고, 설비 목록 조회는 뺀다."""
-    return [
-        e.result.usage.facilities
-        for e in attempt.executed
-        if isinstance(e.result, ToolResult) and e.call.tool != FACILITIES
-    ]
-
-
-def _plan_and_execute(
-    question: str,
-    planner: Planner,
-    frames: Frames,
-    runner: Runner,
-    checks: tuple[PlanCheck | None, PlanCheck | None],
-    attempts: list[Attempt],
-    repair: PlanFix | None = None,
-) -> str | None:
-    """주 계획기 단계. 예비 경로 발동 사유를 돌려준다(None = 발동 없음, 마지막 시도로 판정한다)."""
-    hints: tuple[ToolFeedback, ...] = ()
-    for number in range(MAX_PLANS):
-        try:
-            plan = repair(question, planner.plan(question, hints)) if repair else planner.plan(question, hints)
-        except PlanUnavailable as unavailable:
-            return unavailable.reason
-        if not plan.calls:
-            return "empty_plan"
-        check = checks[number == MAX_PLANS - 1]
-        rejected = check(question, plan, frames) if check and plan.source == "llm" else {}
-        executed = execute(plan, frames, runner, rejected)
-        attempts.append(Attempt(plan, executed, frozenset(rejected)))
-        _stop_if_not_implemented(attempts)
-        hints = feedback(executed)
-        if not hints:
-            return "tool_error" if _replan_left_errors(attempts, frames) else None
-    return "tool_error"
-
-
-def _open_errors(attempts: Sequence[Attempt]) -> tuple[tuple[int, ExecutedCall], ...]:
-    """남은 도구 오류: 오류가 있는 마지막 시도의 호출들."""
-    return next((a.tool_errors for a in reversed(attempts) if a.tool_errors), ())
-
-
-def _replan_left_errors(attempts: Sequence[Attempt], frames: Frames) -> bool:
-    """재계획이 도구 오류 없이 끝났어도 앞 시도의 오류 호출을 전부 대신하지 못했는지(D07 2절)."""
-    if len(attempts) < 2:
-        return False
-    return not all(r.replaced for r in substitute(attempts[-2].tool_errors, attempts[-1].executed, frames.facilities))
-
-
-def _fall_back(
-    question: str,
-    fallback: Planner | None,
-    frames: Frames,
-    runner: Runner,
-    attempts: list[Attempt],
-    reason: str,
-) -> tuple[Attempt, list[CallRecord], Trace]:
-    """예비 경로 1회. 판정기 입력 = 규칙 계획 호출 + 대신하지 못한 앞 단계 오류 호출."""
-    failed = _open_errors(attempts)
-    if fallback is None:
-        restored = None if failed else _restore_refuse(frames, runner, attempts, reason)
-        if restored:
-            return restored
-        trace = Trace(tuple(attempts))
-        if failed:
-            raise PipelineError("tool_error", "재계획 뒤에도 도구 오류가 남았고 예비 경로가 없다", trace)
-        code = "no_calls" if reason == "empty_plan" else "plan_unavailable"
-        raise PipelineError(code, f"계획을 낼 수 없다({reason})", trace)
-    plan = fallback.plan(question)
-    restored = None if plan.calls or failed else _restore_refuse(frames, runner, attempts, reason)
-    if restored:
-        return restored
-    if not plan.calls:
-        trace = Trace(tuple(attempts), reason)
-        code = "tool_error" if failed else "no_calls"
-        raise PipelineError(code, f"예비 경로 계획이 비었다(앞 단계 도구 오류 {len(failed)}건)", trace)
-    earlier = [item for attempt in attempts for item in attempt.ran if all(item is not e for _, e in failed)]
-    executed = execute(plan, frames, runner)
-    attempts.append(Attempt(plan, executed))
-    replacements = substitute(failed, executed, frames.facilities)
-    trace = Trace(tuple(attempts), reason, replacements, fallback_planned=True)
-    _stop_if_not_implemented(attempts, trace)
-    if failed and drops_request(earlier, plan.calls, frames.facilities):
-        raise PipelineError("tool_error", "예비 경로 계획이 앞 시도의 호출을 잇지 못한다", trace, DROPPED_REQUEST)
-    left = {r.failed_index for r in replacements if not r.replaced}
-    kept = [item.record() for i, item in failed if i in left]
-    return attempts[-1], [item.record() for item in executed] + kept, trace
-
-
-def _restore_refuse(
-    frames: Frames, runner: Runner, attempts: list[Attempt], reason: str
-) -> tuple[Attempt, list[CallRecord], Trace] | None:
-    """인자 검증이 지적한 `refuse` 뒤 재계획이 계획을 못 냈을 때, 그 `refuse`를 그대로 실행한다(지적 전과 같은 refused).
-
-    재계획에 실패하면 `attempts[-1]`이 지적받은 첫 계획이다. 규칙 예비 경로가 답을 내면 그쪽을 쓰고, 이 함수는
-    규칙 계획이 비었거나 예비 경로가 없을 때만 쓴다 — 지적만으로 답 JSON 없이 끝나지 않게(DEC-20261101-02).
-    """
-    if not attempts:
-        return None
-    last = attempts[-1]
-    calls = tuple(c for i, c in enumerate(last.plan.calls) if i in last.rejected and c.tool == REFUSE)
-    if not calls:
-        return None
-    plan = Plan(calls, last.plan.source, last.plan.model, last.plan.prompt_version)
-    executed = execute(plan, frames, runner)
-    attempts.append(Attempt(plan, executed))
-    trace = Trace(tuple(attempts), reason, fallback_planned=True)
-    return attempts[-1], [item.record() for item in executed], trace
-
-
-def _stop_if_not_implemented(attempts: list[Attempt], trace: Trace | None = None) -> None:
-    """`not_implemented` 도구 오류는 재계획·예비 경로 없이 바로 차단한다(DEC-20261028-04 보완 2)."""
-    for _, item in attempts[-1].errors:
-        if isinstance(item.result, ToolError) and item.result.code == NOT_IMPLEMENTED:
-            raise PipelineError(
-                NOT_IMPLEMENTED, f"{item.call.tool}: 구현되지 않은 도구", trace or Trace(tuple(attempts))
-            )
+def _trace(state: TurnState, stages: StageClock) -> Trace:
+    """마지막 상태에서 시도 기록을 꺼낸다(성공·실패 공통)."""
+    step = state["follow_up"]
+    return Trace(
+        state["attempts"],
+        state["fallback_reason"],
+        state["replacements"],
+        state["fallback_planned"],
+        follow_ups=len(step.attempts),
+        follow_up_failed=step.failed,
+        narration=state["narration"],
+        timing=stages.to_dict(),
+    )

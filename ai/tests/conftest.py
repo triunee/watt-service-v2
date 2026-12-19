@@ -20,6 +20,14 @@ def _load_helper(name: str) -> None:
 
 
 _load_helper("multiturn_fakes")
+_load_helper("assembly_fakes")
+_load_helper("graph_fakes")
+
+
+@pytest.fixture
+def graph_frames(tmp_path):
+    """그래프 노드 테스트용 합성 데이터(2025년 1~2월)."""
+    return sys.modules["assembly_fakes"].synthetic_frames(tmp_path, sys.modules["graph_fakes"].DAYS)
 
 
 @pytest.fixture(scope="session")
