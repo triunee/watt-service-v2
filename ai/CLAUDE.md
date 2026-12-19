@@ -9,7 +9,7 @@
 - `watt_ai.core` = **커널**: 도구 실행, 인자 검사, 답 조립, caveat 판정, 06 검증. 순수 계산·검증이라 LangChain·LangGraph·DB·웹 서버를 import 하지 않는다.
 - `watt_ai.agent` = **흐름 제어와 LLM 호출**: 계획 → 실행 → 재계획 → 예비 경로 → 판정 → 조립 → 검증의 순서, 환경변수, 시각, 로그. 커널이 아니라서 LangChain·LangGraph를 쓸 수 있다. 부르는 방향은 `agent → core`뿐이다.
 - **나누는 기준:** LLM·환경변수·시계·파일을 쓰거나 "다음에 무엇을 할지" 정하면 `agent`, 입력만으로 결과가 정해지면 `core`.
-- 코어 재구성 중이다. 흐름은 LangGraph 그래프로, LLM 호출은 `ChatOpenAI`로, 설정은 `LLM_*` 하나로 바꿨고, 상세 설명(`detail_answer`) 노드를 붙였다.
+- 흐름은 LangGraph 그래프, LLM 호출은 `ChatOpenAI`, 설정은 `LLM_*` 하나이고, 검증이 끝난 답에 상세 설명(`detail_answer`) 노드가 붙는다. 바꾼 경과와 측정은 `docs/decisions/DEC-20261220-01`.
 - 근거: `docs/decisions/DEC-20261218-01`. `infra/checks/architecture.toml`의 `[kernel]`·`[forbidden_literals]`가 검사한다.
 
 | 위치 | 커널 | 내용 |
@@ -106,7 +106,7 @@ watt_ai/core/
 ## 규칙
 
 - **core는 숫자를 만들지 않는다.** 숫자는 `watt_data.query` 결과에서만 온다. LLM이 쓴 문장 속 숫자는 `figures`에 있는 값이어야 한다(`answers.py`가 검사).
-- **요약은 템플릿, 상세 설명은 LLM.** `answer_summary`는 LLM이 다듬지 않는다. `detail_answer`의 숫자 자리는 코드가 채우고, 값과 항목 이름의 짝과 증감·대소 표현을 검사한다. 검사에 걸리면 상세 설명만 비운다(DEC-20261218-01, 구현은 코어 재구성 때).
+- **요약은 템플릿, 상세 설명은 LLM.** `answer_summary`는 LLM이 다듬지 않는다. `detail_answer`의 숫자 자리는 코드가 채우고, 값과 항목 이름의 짝과 증감·대소 표현을 검사한다. 검사에 걸리면 상세 설명만 비운다(DEC-20261218-01, DEC-20261220-01).
 - **질의 문구·ID 분기 금지.** 설비명은 00 설비마스터에서, 기간·지표 어휘는 일반 규칙으로 해석한다. 특정 공개 질문에 맞춘 정규식·예외 처리를 넣지 않는다.
 - LLM 호출은 `agent`에서만, `agent/config.py`가 읽은 환경변수로만 한다. 프롬프트는 버전을 붙여 `core/prompts/`에 두고 `meta.prompt_version`에 기록한다.
 - **도구 선언과 계획 프롬프트 `plan_v2`는 고정이다.** 바꾸면 학습 데이터와 평가셋을 다시 만들어야 한다.
