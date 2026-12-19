@@ -33,6 +33,7 @@ from .llm.client import OpenAIChatClient
 from .pipeline import PipelineError, PipelineRun, run
 from .planning import Plan, PlannedCall, Planner, RankedCall, ToolFeedback
 from .planning.arg_check import HintCheck
+from .planning.condition_check import impossible_conditions
 from .planning.follow_rules import can_follow, follow_calls
 from .planning.llm import LLMPlanner, PlanUnavailable
 from .planning.metric_cover import question_metrics, uncalled_metrics
@@ -166,6 +167,7 @@ def pipeline_options(frames: Frames) -> dict[str, Any]:
     """채점 경로가 `run_question`에 넘기는 판정·후속·바로잡기 구성(평가 도구가 같은 구성으로 기준 답을 만들 때도 쓴다)."""
     return {
         "check": HintCheck(),
+        "guard": impossible_conditions,
         "scope_gap": CountCheck(),
         "missing": missing_metrics,
         "rule_follow": rule_follow(frames),

@@ -11,6 +11,7 @@ import pytest
 from watt_ai.core.pipeline import run
 from watt_ai.core.planning import Plan, PlannedCall
 from watt_ai.core.planning.arg_check import HintCheck
+from watt_ai.core.planning.condition_check import impossible_conditions
 from watt_data.query import registry
 
 
@@ -88,3 +89,33 @@ def test_matching_llm_plan_runs_once(frames):
     result = run("Q4", QUESTION, planner, frames, check=HintCheck())
     assert result.replans == 0
     assert result.answer["meta"]["prompt_version"] == "plan_vX"
+
+
+def invented(threshold) -> PlannedCall:
+    condition = {"condition_metric": "강수량", "operator": "<", "threshold": threshold}
+    period = {"start_date": "2025-02", "end_date": "2025-02"}
+    args = {"target_metric": "발전량", "aggregation": "sum", "facility_ids": ["BR-PV01"], **condition, **period}
+    return PlannedCall("get_conditional_summary", args)
+
+
+def test_impossible_condition_in_the_last_plan_goes_to_rules(frames):
+    planner, rules = Scripted("llm", [invented(0)], [invented(0)]), Scripted("rules", [gen("2025-02")])
+    runner = CountingRunner()
+    result = run(
+        "Q5", QUESTION, planner, frames, fallback=rules, runner=runner, check=HintCheck(), guard=impossible_conditions
+    )
+    assert runner.calls == [("get_generation", dict(gen("2025-02").args))]  # 지어낸 조건은 한 번도 실행하지 않는다
+    assert (result.replans, result.fallback_reason) == (1, "tool_error")
+    assert result.answer["status"] == "answered" and result.attempts[-1].plan.source == "rules"
+
+
+def test_replan_that_drops_the_invented_condition_is_used(frames):
+    planner = Scripted("llm", [invented(0)], [gen("2025-02")])
+    result = run("Q6", QUESTION, planner, frames, check=HintCheck(), guard=impossible_conditions)
+    assert result.fallback_reason is None and result.answer["status"] == "answered"
+
+
+def test_unasked_but_possible_threshold_runs_when_repeated(frames):
+    planner = Scripted("llm", [invented(30)], [invented(30)])
+    result = run("Q7", QUESTION, planner, frames, check=HintCheck(), guard=impossible_conditions)
+    assert result.replans == 1 and result.attempts[-1].rejected == frozenset()
