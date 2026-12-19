@@ -10,9 +10,11 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
+from langsmith import utils
 
 from watt_ai.agent.config import LLMSettings
 from watt_ai.agent.llm import LLMError, OpenAIChatClient
+from watt_ai.core.planning.tool_defs import tool_definitions
 
 TOOLS = [{"type": "function", "function": {"name": "get_x", "parameters": {"type": "object", "properties": {}}}}]
 MESSAGES = [{"role": "user", "content": "합성 질문"}]
@@ -31,7 +33,12 @@ def settings(base_url, *, timeout_s=5.0, api_key="", role_models=None, extra_bod
 
 
 def ok_body(message):
-    return json.dumps({"choices": [{"message": message}]}).encode()
+    return json.dumps({"choices": [{"message": {"role": "assistant", **message}}]}).encode()
+
+
+def call_body(*functions):
+    calls = [{"id": f"c{i}", "type": "function", "function": f} for i, f in enumerate(functions)]
+    return ok_body({"content": None, "tool_calls": calls})
 
 
 class Server:
@@ -92,6 +99,10 @@ def serve():
         server.close()
 
 
+def header(server, name):
+    return next((v for k, v in server.requests[0]["headers"].items() if k.lower() == name), None)
+
+
 def closed_port_url():
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -110,48 +121,103 @@ def test_role_selects_model_via_model_for():
     assert OpenAIChatClient(s, role="composer").model == "base-model"
 
 
-def test_payload_sends_temperature_and_tools():
-    client = OpenAIChatClient(settings("http://llm.invalid/v1"))
-    body = client.payload(MESSAGES, TOOLS)
-    assert body["temperature"] == 0.0 and body["model"] == "base-model"
-    assert body["tools"] == TOOLS and body["tool_choice"] == "auto" and body["stream"] is False
-    assert "tools" not in client.payload(MESSAGES, [])
+def test_request_body_is_exactly_what_the_server_needs(serve):
+    """설정한 값만 보낸다. 클라이언트가 덧붙이는 값이 생기면 같은 모델이라도 답이 달라질 수 있다."""
+    server = serve(reply_with(200, ok_body({"content": ""})))
+    OpenAIChatClient(settings(server.base_url)).complete(MESSAGES, TOOLS)
+    (request,) = server.requests
+    assert request["path"] == "/v1/chat/completions"
+    assert request["body"] == {
+        "model": "base-model",
+        "messages": MESSAGES,
+        "temperature": 0.0,
+        "stream": False,
+        "tools": TOOLS,
+        "tool_choice": "auto",
+    }
 
 
-def test_payload_without_extra_body_keeps_its_keys():
-    body = OpenAIChatClient(settings("http://llm.invalid/v1")).payload(MESSAGES, TOOLS)
-    assert set(body) == {"model", "messages", "temperature", "stream", "tools", "tool_choice"}
+def test_real_declarations_and_prompt_reach_the_server_unchanged(serve):
+    """학습 때와 같은 문자열을 받아야 한다: 도구 선언과 여러 줄 메시지를 고치지 않는다."""
+    server = serve(reply_with(200, ok_body({"content": ""})))
+    messages = [
+        {"role": "system", "content": " 본문\n\n- 둘째 줄 "},
+        {"role": "user", "content": "합성 질문\n{중괄호}"},
+    ]
+    OpenAIChatClient(settings(server.base_url)).complete(messages, tool_definitions())
+    body = server.requests[0]["body"]
+    assert body["messages"] == messages and body["tools"] == tool_definitions()
+
+
+def test_no_tools_sends_no_tool_keys(serve):
+    server = serve(reply_with(200, ok_body({"content": "문장"})))
+    reply = OpenAIChatClient(settings(server.base_url)).complete(MESSAGES, ())
+    assert set(server.requests[0]["body"]) == {"model", "messages", "temperature", "stream"}
+    assert reply.content == "문장"
 
 
 def test_extra_body_reaches_server(serve):
     server = serve(reply_with(200, ok_body({"content": ""})))
-    client = OpenAIChatClient(settings(server.base_url, extra_body={"reasoning_effort": "none"}))
+    client = OpenAIChatClient(settings(server.base_url, extra_body={"reasoning_effort": "none", "top_k": 1}))
     client.complete(MESSAGES, TOOLS)
-    (request,) = server.requests
-    assert request["body"] == {**client.payload(MESSAGES, TOOLS), "reasoning_effort": "none"}
-    assert request["body"]["model"] == "base-model" and request["body"]["tools"] == TOOLS
+    body = server.requests[0]["body"]
+    assert body["reasoning_effort"] == "none" and body["top_k"] == 1 and "extra_body" not in body
 
 
 def test_success_reads_tool_calls_and_sends_auth(serve):
-    message = {
-        "content": "",
-        "tool_calls": [{"function": {"name": "get_x", "arguments": json.dumps({"a": 1})}}],
-    }
-    server = serve(reply_with(200, ok_body(message)))
+    server = serve(reply_with(200, call_body({"name": "get_x", "arguments": json.dumps({"a": 1})})))
     reply = OpenAIChatClient(settings(server.base_url, api_key="k")).complete(MESSAGES, TOOLS)
     assert [(c.name, dict(c.arguments)) for c in reply.calls] == [("get_x", {"a": 1})]
     assert reply.source == "tool_calls" and reply.model == "base-model" and reply.latency_s >= 0
-    (request,) = server.requests
-    assert request["path"] == "/v1/chat/completions"
-    assert request["headers"]["Authorization"] == "Bearer k"
-    assert request["body"]["tools"] == TOOLS
+    assert header(server, "authorization") == "Bearer k"
 
 
-def test_no_auth_header_without_key(serve):
+def test_empty_plan_is_not_an_error(serve):
     server = serve(reply_with(200, ok_body({"content": "도구 없음"})))
     reply = OpenAIChatClient(settings(server.base_url)).complete(MESSAGES, TOOLS)
-    assert reply.calls == () and reply.source == "none"  # 빈 계획은 오류가 아니다
-    assert "Authorization" not in server.requests[0]["headers"]
+    assert reply.calls == () and reply.source == "none"
+
+
+def test_other_environment_variables_do_not_redirect_the_question(serve, monkeypatch):
+    """`OPENAI_*`·LangSmith 환경변수가 있어도 설정한 서버로만 보내고, 거기 적힌 키를 쓰지 않는다."""
+    other = serve(reply_with(200, ok_body({"content": ""})))
+    server = serve(reply_with(200, ok_body({"content": ""})))
+    for name in ("OPENAI_BASE_URL", "OPENAI_API_BASE", "OPENAI_PROXY", "LANGSMITH_ENDPOINT"):
+        monkeypatch.setenv(name, other.base_url)
+    for name in ("LANGSMITH_TRACING", "LANGSMITH_GATEWAY"):
+        monkeypatch.setenv(name, "true")
+    for name in ("OPENAI_API_KEY", "LANGSMITH_API_KEY", "LANGSMITH_GATEWAY_API_KEY"):
+        monkeypatch.setenv(name, "env-secret")
+    utils.get_env_var.cache_clear()
+    try:
+        OpenAIChatClient(settings(server.base_url)).complete(MESSAGES, TOOLS)
+    finally:
+        utils.get_env_var.cache_clear()
+    assert len(server.requests) == 1 and other.requests == []
+    assert "env-secret" not in str(server.requests[0]["headers"])
+
+
+def test_failed_request_is_not_sent_again(serve):
+    """다시 보내면 시간 제한이 몇 배로 늘어난다. 재시도는 흐름이 정한다."""
+    server = serve(reply_with(500, b"oops"))
+    with pytest.raises(LLMError) as caught:
+        OpenAIChatClient(settings(server.base_url)).complete(MESSAGES, TOOLS)
+    assert caught.value.reason == "connection" and caught.value.status == 500
+    assert len(server.requests) == 1
+
+
+def test_connection_cut_while_reading_is_connection_failure(serve):
+    def cut(handler):
+        handler.send_response(200)
+        handler.send_header("Content-Type", "application/json")
+        handler.send_header("Content-Length", "1000")
+        handler.end_headers()
+        handler.wfile.write(b'{"choices"')
+        handler.close_connection = True
+
+    with pytest.raises(LLMError) as caught:
+        OpenAIChatClient(settings(serve(cut).base_url)).complete(MESSAGES, TOOLS)
+    assert caught.value.reason == "connection"
 
 
 def test_connection_refused_is_connection_failure():
@@ -204,13 +270,32 @@ def test_no_remaining_time_skips_call(serve):
     "body",
     [
         b"not json",
+        b"[]",
+        b"{}",
         b'{"choices": []}',
-        json.dumps(
-            {"choices": [{"message": {"tool_calls": [{"function": {"name": "x", "arguments": "{"}}]}}]}
-        ).encode(),
-        json.dumps({"choices": [{"message": {"tool_calls": [{"function": {"arguments": "{}"}}]}}]}).encode(),
+        b'{"choices": [{"message": "x"}]}',
+        b'{"error": {"message": "boom"}}',
+        ok_body({"content": 3}),
+        ok_body({"tool_calls": [{"id": "c0", "type": "function"}]}),
+        call_body({"name": "x", "arguments": "{"}),
+        call_body({"name": "x", "arguments": "[1]"}),
+        call_body({"name": "ok", "arguments": "{}"}, {"name": "x", "arguments": "{"}),
+        call_body({"arguments": "{}"}),
     ],
-    ids=["not-json", "no-choices", "broken-arguments", "no-name"],
+    ids=[
+        "not-json",
+        "list",
+        "empty",
+        "no-choices",
+        "message-not-object",
+        "error-in-200",
+        "content-not-text",
+        "no-function",
+        "broken-arguments",
+        "list-arguments",
+        "one-of-two-broken",
+        "no-name",
+    ],
 )
 def test_malformed_response_is_bad_response(serve, body):
     server = serve(reply_with(200, body))

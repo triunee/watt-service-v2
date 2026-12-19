@@ -1,6 +1,7 @@
-"""OpenAI 호환 응답 `message` → 도구 호출 목록. 순수 함수만 둔다(네트워크는 `client.py`).
+"""`ChatOpenAI`가 돌려준 메시지 → 도구 호출 목록. 순수 함수만 둔다(네트워크는 `client.py`).
 
-응답의 `message.tool_calls`를 먼저 읽는다. 서버 파서가 호출을 못 읽어 본문에 `<tool_call>{…}</tool_call>`이
+메시지의 `tool_calls`를 먼저 읽는다. 인자 JSON이 깨진 호출은 예외 없이 `invalid_tool_calls`에 담겨 오므로
+하나라도 있으면 형식 불량으로 본다(그냥 두면 호출이 빠진 계획이 된다). 서버 파서가 호출을 못 읽어 본문에 `<tool_call>{…}</tool_call>`이
 남은 경우는 본문에서 찾고 `source="content"`로 표시한다(서빙 설정 문제를 따로 셀 수 있게).
 형식이 깨졌으면 `MalformedReply`를 낸다 — 호출하는 쪽이 DEC-20261027-03 "형식 불량"으로 처리한다.
 """
@@ -13,6 +14,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any, Literal
+
+from langchain_core.messages import AIMessage
 
 ReplySource = Literal["tool_calls", "content", "none"]
 
@@ -37,51 +40,35 @@ class RawCall:
 
 @dataclass(frozen=True)
 class ToolCallReply:
-    """`calls`가 비면 빈 계획이다. `reasoning_chars`가 0이어야 thinking이 꺼진 것(P1-I01 확인용)."""
+    """`calls`가 비면 빈 계획이다."""
 
     calls: tuple[RawCall, ...]
     source: ReplySource
     model: str
     latency_s: float
     content: str = ""
-    reasoning_chars: int = 0
 
 
-def parse_response(data: Any, model: str, latency_s: float) -> ToolCallReply:
-    """응답 본문 JSON 전체 → `ToolCallReply`."""
-    try:
-        message = data["choices"][0]["message"]
-    except (KeyError, IndexError, TypeError) as error:
-        raise MalformedReply("응답에 choices[0].message가 없다") from error
-    if not isinstance(message, Mapping):
-        raise MalformedReply("choices[0].message가 객체가 아니다")
-    return parse_message(message, model, latency_s)
-
-
-def parse_message(message: Mapping[str, Any], model: str, latency_s: float = 0.0) -> ToolCallReply:
-    content = message.get("content") or ""
+def parse_message(message: AIMessage, model: str, latency_s: float = 0.0) -> ToolCallReply:
+    content = message.content
     if not isinstance(content, str):
         raise MalformedReply("content가 문자열이 아니다")
-    reasoning = len(message.get("reasoning") or message.get("reasoning_content") or "")
-    calls, source = _calls(message.get("tool_calls"), content)
-    return ToolCallReply(calls, source, model, latency_s, content, reasoning)
+    calls, source = _calls(message, content)
+    return ToolCallReply(calls, source, model, latency_s, content)
 
 
-def _calls(tool_calls: Any, content: str) -> tuple[tuple[RawCall, ...], ReplySource]:
+def _calls(message: AIMessage, content: str) -> tuple[tuple[RawCall, ...], ReplySource]:
+    if message.invalid_tool_calls:
+        raise MalformedReply("도구 호출 인자가 JSON 객체가 아니다")
     try:
-        if tool_calls:
-            return tuple(_from_tool_call(c) for c in tool_calls), "tool_calls"
+        if message.tool_calls:
+            return tuple(RawCall(_name(c["name"]), c["args"]) for c in message.tool_calls), "tool_calls"
         bodies = _TOOL_CALL.findall(_THINK.sub("", content))
         if bodies:
             return tuple(_from_content(json.loads(body)) for body in bodies), "content"
     except (ValueError, KeyError, TypeError) as error:
         raise MalformedReply(f"도구 호출을 읽을 수 없다 — {type(error).__name__}: {error}") from error
     return (), "none"
-
-
-def _from_tool_call(raw: Any) -> RawCall:
-    function = raw["function"]
-    return RawCall(_name(function["name"]), _arguments(function.get("arguments")))
 
 
 def _from_content(raw: Any) -> RawCall:
