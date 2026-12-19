@@ -10,6 +10,7 @@ import pytest
 
 from watt_ai.agent import service
 from watt_ai.agent.config import LLMSettings
+from watt_ai.agent.llm import UsageMeter
 from watt_ai.agent.planner import LLMPlanner
 from watt_ai.core.planning import Plan, PlannedCall
 from watt_contracts import schema_errors
@@ -82,9 +83,9 @@ def test_unexpected_exception_is_other_error_exit_7():
 
 
 def test_configured_llm_builds_llm_planner_with_current_prompt(frames):
-    planner = service.llm_planner(frames, ON)
+    planner = service.llm_planner(frames, ON, UsageMeter())
     assert isinstance(planner, LLMPlanner) and planner.prompt_version == "plan_v2"
-    assert isinstance(service.llm_planner(frames, OFF), service.UnconfiguredPlanner)
+    assert isinstance(service.llm_planner(frames, OFF, UsageMeter()), service.UnconfiguredPlanner)
 
 
 def test_facility_rows_skip_facilities_without_data(tmp_path):

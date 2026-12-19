@@ -39,14 +39,23 @@ class RawCall:
 
 
 @dataclass(frozen=True)
+class TokenUsage:
+    """응답 하나의 토큰 수(서버가 센 값)."""
+
+    input_tokens: int
+    output_tokens: int
+
+
+@dataclass(frozen=True)
 class ToolCallReply:
-    """`calls`가 비면 빈 계획이다."""
+    """`calls`가 비면 빈 계획이다. `usage`는 서버가 토큰 수를 주지 않으면 None."""
 
     calls: tuple[RawCall, ...]
     source: ReplySource
     model: str
     latency_s: float
     content: str = ""
+    usage: TokenUsage | None = None
 
 
 def parse_message(message: AIMessage, model: str, latency_s: float = 0.0) -> ToolCallReply:
@@ -54,7 +63,12 @@ def parse_message(message: AIMessage, model: str, latency_s: float = 0.0) -> Too
     if not isinstance(content, str):
         raise MalformedReply("content가 문자열이 아니다")
     calls, source = _calls(message, content)
-    return ToolCallReply(calls, source, model, latency_s, content)
+    return ToolCallReply(calls, source, model, latency_s, content, _usage(message))
+
+
+def _usage(message: AIMessage) -> TokenUsage | None:
+    counted = message.usage_metadata
+    return TokenUsage(counted["input_tokens"], counted["output_tokens"]) if counted else None
 
 
 def _calls(message: AIMessage, content: str) -> tuple[tuple[RawCall, ...], ReplySource]:

@@ -39,7 +39,7 @@ from .block_reason import CONDITION_DROPPED, INTERNAL_ERROR, SCOPE_INCOMPLETE, B
 from .config import LLMSettings, llm_settings
 from .detail import DetailWriter, LLMDetailWriter
 from .followup import RuleFollow
-from .llm.client import OpenAIChatClient
+from .llm import MeteredClient, OpenAIChatClient, UsageMeter
 from .pipeline import PipelineError, PipelineRun, run
 from .planner import LLMPlanner, PlanUnavailable
 from .timed import TimedPlanner
@@ -133,18 +133,19 @@ def rule_follow(frames: Frames) -> RuleFollow:
     return build
 
 
-def llm_planner(frames: Frames, settings: LLMSettings) -> Planner:
+def llm_planner(frames: Frames, settings: LLMSettings, usage: UsageMeter) -> Planner:
     if not settings.enabled:
         return UnconfiguredPlanner()
     prompt = plan_prompt(facility_rows(frames), (SUPPORTED_START, SUPPORTED_END))
-    return LLMPlanner(OpenAIChatClient(settings), prompt, tool_definitions())
+    return LLMPlanner(MeteredClient(OpenAIChatClient(settings), usage, "plan"), prompt, tool_definitions())
 
 
-def detail_for(settings: LLMSettings) -> DetailWriter | None:
+def detail_for(settings: LLMSettings, usage: UsageMeter) -> DetailWriter | None:
     """`LLM_DETAIL_MODEL`이 비면 None(상세 설명 끔). `LLM_MODEL`로 대신하지 않는다."""
     if not (settings.base_url and settings.detail_model):
         return None
-    return LLMDetailWriter.from_client(OpenAIChatClient(replace(settings, model=settings.detail_model)))
+    client = OpenAIChatClient(replace(settings, model=settings.detail_model))
+    return LLMDetailWriter.from_client(MeteredClient(client, usage, "detail"))
 
 
 def run_question(
@@ -187,14 +188,22 @@ def answer_run(
 ) -> AnswerRun:
     """질문 하나에 06 스키마 답과 추적 로그 재료(파일 입출력 없음). 실패하면 `AnswerError`."""
     timer: TimedPlanner | None = None
+    usage = UsageMeter()
     try:
         frames, settings = frames_loader(), settings_loader()
-        planner = llm_planner(frames, settings)
+        planner = llm_planner(frames, settings, usage)
         if settings.enabled:
             planner = timer = TimedPlanner(planner)
         fallback = RulesPlanner.from_frames(frames)
         result = run_question(
-            query_id, question, frames, planner, fallback, **pipeline_options(frames), detail=detail_for(settings)
+            query_id,
+            question,
+            frames,
+            planner,
+            fallback,
+            **pipeline_options(frames),
+            detail=detail_for(settings, usage),
+            usage=usage,
         )
         return AnswerRun(result.answer, result.trace.to_dict(), timer.latency_ms if timer else None)
     except AnswerError as error:

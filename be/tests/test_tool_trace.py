@@ -36,3 +36,9 @@ def test_run_log_keeps_every_plan_and_empty_trace_adds_nothing():
     assert log["plans"] == [FIRST, FINAL] and log["plan_source"] == "llm" and len(log["tool_calls"]) == 1
     assert tool_trace.run_log(None) == {} and tool_trace.run_log({}) == {}
     assert tool_trace.tool_calls({"plans": [FINAL], "follow_ups": 3}) == tool_trace.tool_calls(trace(FINAL))
+
+
+def test_run_log_keeps_token_usage_only_when_there_is_one():
+    usage = {"plan": {"calls": 1, "input_tokens": 10, "output_tokens": 2}}
+    assert tool_trace.run_log(trace(FINAL) | {"llm_usage": usage})["llm_usage"] == usage
+    assert "llm_usage" not in tool_trace.run_log(trace(FINAL))

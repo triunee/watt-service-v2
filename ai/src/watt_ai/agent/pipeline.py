@@ -50,6 +50,7 @@ from .attempts import Attempt, Trace
 from .detail import DetailWriter
 from .followup import MissingMetrics, RuleFollow
 from .graph import turn_graph
+from .llm import UsageMeter
 from .stage_timing import StageClock
 from .state import MAX_PLANS, ConditionGap, PlanCheck, PlanFix, ScopeGap, TurnContext, TurnState, start_state
 
@@ -111,6 +112,7 @@ def run(
     rule_follow: RuleFollow | None = None,
     repair: PlanFix | None = None,
     detail: DetailWriter | None = None,
+    usage: UsageMeter | None = None,
     clock: Callable[[], float] = time.perf_counter,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> PipelineRun:
@@ -138,13 +140,13 @@ def run(
         state = turn_graph().invoke(
             start_state(query_id, question), {"recursion_limit": RECURSION_LIMIT}, context=context
         )
-    trace, failure = _trace(state, stages), state["failure"]
+    trace, failure = _trace(state, stages, usage), state["failure"]
     if failure:
         raise PipelineError(failure.code, failure.message, trace, failure.kind, failure.rule_errors)
     return PipelineRun(state["answer"], trace.attempts, state["judgement"], trace)
 
 
-def _trace(state: TurnState, stages: StageClock) -> Trace:
+def _trace(state: TurnState, stages: StageClock, usage: UsageMeter | None) -> Trace:
     """마지막 상태에서 시도 기록을 꺼낸다(성공·실패 공통)."""
     step = state["follow_up"]
     return Trace(
@@ -156,4 +158,5 @@ def _trace(state: TurnState, stages: StageClock) -> Trace:
         follow_up_failed=step.failed,
         detail_outcome=state["detail_outcome"],
         timing=stages.to_dict(),
+        llm_usage=usage.to_dict() if usage else None,
     )

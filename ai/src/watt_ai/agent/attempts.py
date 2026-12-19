@@ -44,6 +44,8 @@ class Trace:
     follow_up_failed: str | None = None  # 후속 단계 실패 사유. 실패하면 1단계 결과로 partial을 낸다
     detail_outcome: str | None = None  # 상세 설명 결과(`detail`): llm · empty:<사유> · off, 도달 전 차단이면 None
     timing: Mapping[str, int | None] | None = None  # 처리 단계 시간(`stage_timing`). 기록용, `logs/`에는 넣지 않는다
+    # 쓰임새별 토큰 수(`llm.usage`). LLM 응답이 없으면 None
+    llm_usage: Mapping[str, Mapping[str, int | None]] | None = None
 
     @property
     def replans(self) -> int:
@@ -84,4 +86,6 @@ class Trace:
         }
         if active_detail is not None:
             data["detail_outcome"] = active_detail
+        if self.llm_usage is not None:
+            data["llm_usage"] = {purpose: dict(total) for purpose, total in self.llm_usage.items()}
         return data

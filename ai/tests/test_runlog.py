@@ -33,6 +33,7 @@ FIELDS = {
     "caveats",
     "latency_ms",
     "llm_latency_ms",
+    "llm_usage",
 }
 VALIDATION = {"schema_ok": True, "figures_traceable": True, "caveats_applied": True, "rule_errors": []}
 ANSWER = {
@@ -75,6 +76,13 @@ def test_stage_timing_in_trace_is_not_logged():
     trace = TRACE | {"timing_ms": {"tools": 5, "compose": 7, "validate": 1}}
     record = build_record(RunOutcome("q-1", "합성 질문", 0, 999, answer=ANSWER, trace=trace), NOW)
     assert set(record) == FIELDS
+
+
+def test_token_usage_is_logged_when_the_llm_answered():
+    usage = {"plan": {"calls": 1, "input_tokens": 900, "output_tokens": 40}}
+    logged = build_record(RunOutcome("q-1", "합성 질문", 0, 1, answer=ANSWER, trace=TRACE | {"llm_usage": usage}), NOW)
+    assert logged["llm_usage"] == usage
+    assert build_record(RunOutcome("q-1", "합성 질문", 0, 1, answer=ANSWER, trace=TRACE), NOW)["llm_usage"] is None
 
 
 def test_failed_record_without_trace_uses_measured_latency_and_nulls():

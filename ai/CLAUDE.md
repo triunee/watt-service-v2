@@ -47,6 +47,7 @@ watt_ai/agent/
 ├─ planner.py         LLM 도구 계획(주 경로). 실패는 PlanUnavailable.reason = connection·timeout·bad_response·empty_plan
 ├─ timed.py           계획 LLM 호출 시간 측정 감싸개(`llm_latency_ms`)
 ├─ llm/client.py      `ChatOpenAI`로 OpenAI 호환 서버를 부른다(공급자 교체 = 어댑터 추가). 실패는 LLMError.reason = connection·timeout·bad_response. 자동 재전송·`OPENAI_*` 환경변수·LangSmith 추적은 막아 둔다
+├─ llm/usage.py       쓰임새별(`plan`·`detail`) 토큰 수와 시간(`Trace.llm_usage` → `run.jsonl`·검증로그 `run_log`). 기록만, 실패한 호출은 세지 않는다
 ├─ llm/reply.py       `AIMessage` → 도구 호출 목록(순수 함수). 읽을 수 없는 호출이 하나라도 있으면 형식 불량
 ├─ detail.py          상세 설명 LLM 작성(`LLM_DETAIL_MODEL` 지정 시만, 비우면 끔, `max_tokens` 상한): 사실 목록 → 자리표시자 문장 → 커널 검사(`core.detail`) → 자리 채우기 → 06 재검증
 ├─ attempts.py        계획 시도 기록(Attempt·Trace, 추적 로그 재료)

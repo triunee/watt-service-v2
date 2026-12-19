@@ -10,7 +10,7 @@ from graph_fakes import GOOD, QUESTION, REFUSE, FakePlanner, gen, ready, runtime
 
 from watt_ai.agent.config import LLMSettings
 from watt_ai.agent.detail import DETAIL_MAX_TOKENS, LLMDetailWriter, write_detail
-from watt_ai.agent.llm import LLMError, ToolCallReply
+from watt_ai.agent.llm import LLMError, ToolCallReply, UsageMeter
 from watt_ai.agent.nodes.compose import compose_node
 from watt_ai.agent.nodes.detail import detail_node
 from watt_ai.agent.nodes.validate import validate_node
@@ -176,7 +176,7 @@ def test_pipeline_adds_detail_only_when_enabled(graph_frames):
 
 
 def test_detail_for_requires_explicit_detail_model():
-    assert detail_for(LLMSettings("http://llm", "planner", detail_model="")) is None
-    assert detail_for(LLMSettings("", "planner", detail_model="writer")) is None
-    writer = detail_for(LLMSettings("http://llm", "planner", detail_model="writer"))
+    assert detail_for(LLMSettings("http://llm", "planner", detail_model=""), UsageMeter()) is None
+    assert detail_for(LLMSettings("", "planner", detail_model="writer"), UsageMeter()) is None
+    writer = detail_for(LLMSettings("http://llm", "planner", detail_model="writer"), UsageMeter())
     assert writer is not None and writer.model == "writer" and writer.prompt_version == "detail_v1"
