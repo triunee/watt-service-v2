@@ -19,7 +19,7 @@ def test_answer_is_built_with_latency(graph_frames):
     ticks = count(1)
     update = compose_node(ready(graph_frames, GOOD), runtime(graph_frames, clock=lambda: float(next(ticks))))
     assert update["answer"]["status"] == "answered" == update["judgement"].status
-    assert update["answer"]["meta"]["latency_ms"] == 1000 and update["narration"] is None
+    assert update["answer"]["meta"]["latency_ms"] == 1000 and "detail_outcome" not in update
 
 
 def test_failed_follow_up_lowers_the_answer_to_partial(graph_frames):

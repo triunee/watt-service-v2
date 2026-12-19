@@ -1,6 +1,6 @@
 """질문 하나에 답하는 입구(`run`)와 흐름 규칙. 순서는 그래프(`graph`)가, 단계마다 하는 일은 `nodes/`가 맡는다.
 
-계획 → 실행 → (도구 오류면 재계획) → (필요하면 예비 경로) → 판정 → 조립 → 요약 → 검증.
+계획 → 실행 → (도구 오류면 재계획) → (필요하면 예비 경로) → 판정 → 조립 → 검증 → 상세 설명.
 
 - 주 계획기는 최대 `MAX_PLANS`번(첫 계획 + 도구 오류 재계획 1회, DEC-20261031-01 결정 4).
 - 예비 경로(`fallback`, 규칙 해석기)는 문항당 1회, DEC-20261027-03 "예비 경로 발동 조건"대로만 쓴다.
@@ -22,9 +22,9 @@
 - 조립한 답이 검증(06 스키마·source_ref·요약 숫자 추적·caveat 일관성)을 못 넘으면 재계획 없이 차단한다.
 - 인자 검증(`check`)은 재계획 기회가 남은 LLM 계획에만 적용한다. 지적된 호출은 실행하지 않고 재계획에 넘긴다.
   마지막 LLM 계획에는 `guard`(틀린 조건이 확실한 것만 본다)를 적용하고, 지적이 나오면 예비 경로로 간다.
-- 서술기(`composer`)가 있으면 템플릿 요약을 LLM이 다시 쓴다. 다시 쓴 답이 검증을 못 넘으면 템플릿으로 둔다(차단하지 않는다).
+- 상세 설명(`detail`)이 켜져 있으면 검증 뒤에 LLM이 사실 목록으로 `detail_answer`를 쓴다. 실패하거나 검사에 걸리면 설명만 비우고 답은 막지 않는다.
 - `validation`은 실측이다. `meta.retry_count`는 06 출력 스키마 재시도 수라 0이고, 계획 재시도 수는 `PipelineRun`에 남긴다(L4).
-- 처리 단계 시간(`stage_timing`: 도구·응답·검증)은 `Trace.timing`에 기록만 한다. 분기·답 JSON에는 쓰지 않는다.
+- 처리 단계 시간(`stage_timing`: 도구·응답·검증·상세 설명)은 `Trace.timing`에 기록만 한다. 분기·답 JSON에는 쓰지 않는다.
 - 파일·로그 입출력은 하지 않는다(`cli`·`runlog` 몫). 실패에도 시도 기록을 `PipelineError.trace`로 넘긴다.
 - 그래프 안의 실패는 예외가 아니라 상태의 `failure`다. `run`이 마지막에 `PipelineError`로 바꾼다.
 - 질문이 외부로 나가지 않게, 환경변수로 LangSmith 추적이 켜져 있어도 그래프를 도는 동안은 끈다.
@@ -47,7 +47,7 @@ from watt_data.query.judgement import Judgement
 from ..core.execution import Runner
 from ..core.planning import Planner
 from .attempts import Attempt, Trace
-from .composer import Composer
+from .detail import DetailWriter
 from .followup import MissingMetrics, RuleFollow
 from .graph import turn_graph
 from .stage_timing import StageClock
@@ -55,7 +55,7 @@ from .state import MAX_PLANS, ConditionGap, PlanCheck, PlanFix, ScopeGap, TurnCo
 
 __all__ = ["MAX_PLANS", "PipelineError", "PipelineRun", "run"]
 
-RECURSION_LIMIT = 12  # 무한 반복을 막는 안전장치. 가장 긴 길이 7단계다. 재계획 횟수는 `MAX_PLANS`가 정한다
+RECURSION_LIMIT = 14  # 무한 반복을 막는 안전장치. 가장 긴 길이 8단계다. 재계획 횟수는 `MAX_PLANS`가 정한다
 
 
 class PipelineError(Exception):
@@ -110,7 +110,7 @@ def run(
     missing: MissingMetrics | None = None,
     rule_follow: RuleFollow | None = None,
     repair: PlanFix | None = None,
-    composer: Composer | None = None,
+    detail: DetailWriter | None = None,
     clock: Callable[[], float] = time.perf_counter,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> PipelineRun:
@@ -132,7 +132,7 @@ def run(
         missing=missing,
         rule_follow=rule_follow,
         repair=repair,
-        composer=composer,
+        detail=detail,
     )
     with tracing_context(enabled=False):
         state = turn_graph().invoke(
@@ -154,6 +154,6 @@ def _trace(state: TurnState, stages: StageClock) -> Trace:
         state["fallback_planned"],
         follow_ups=len(step.attempts),
         follow_up_failed=step.failed,
-        narration=state["narration"],
+        detail_outcome=state["detail_outcome"],
         timing=stages.to_dict(),
     )

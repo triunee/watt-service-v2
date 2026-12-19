@@ -275,11 +275,11 @@ def test_non_utf8_stderr_keeps_the_exit_code(tmp_path: Path):
 
 def test_run_environment_separates_requested_models(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("LLM_MODEL", "requested-model")
-    monkeypatch.delenv("LLM_COMPOSER_MODEL", raising=False)
+    monkeypatch.delenv("LLM_DETAIL_MODEL", raising=False)
     monkeypatch.setenv("LLM_EXTRA_BODY", '{"reasoning_effort": "none"}')
     versions = _test_versions(tmp_path, monkeypatch)
     env = run_public._run_environment(versions, versions)
-    assert env["requested_llm_models"] == {"default": "requested-model", "composer": None}
+    assert env["requested_llm_models"] == {"default": "requested-model", "detail": None}
     assert env["requested_llm_extra_body_keys"] == ["reasoning_effort"]
     assert env["time_limit_s"] == run_item.TIME_LIMIT_S
     assert env["schema_sha256"] == run_public._sha256(schema_path())

@@ -22,7 +22,7 @@ from ..core.execution import Runner
 from ..core.planning import Plan, PlannedCall, Planner, ToolFeedback
 from ..core.substitution import Replacement
 from .attempts import Attempt
-from .composer import Composer
+from .detail import DetailWriter
 from .followup import FollowUp, MissingMetrics, RuleFollow
 from .stage_timing import StageClock
 
@@ -62,7 +62,7 @@ class TurnContext:
     missing: MissingMetrics | None = None
     rule_follow: RuleFollow | None = None
     repair: PlanFix | None = None
-    composer: Composer | None = None
+    detail: DetailWriter | None = None
 
 
 class TurnState(TypedDict):
@@ -86,7 +86,7 @@ class TurnState(TypedDict):
     records: tuple[CallRecord, ...]  # 판정기 입력. `final`의 호출 + 대신하지 못한 오류 호출
     judgement: Judgement | None
     answer: dict[str, Any] | None
-    narration: str | None
+    detail_outcome: str | None  # llm · empty:<사유> · off
 
 
 def start_state(query_id: str, question: str) -> TurnState:
@@ -106,5 +106,5 @@ def start_state(query_id: str, question: str) -> TurnState:
         "records": (),
         "judgement": None,
         "answer": None,
-        "narration": None,
+        "detail_outcome": None,
     }

@@ -10,7 +10,7 @@ from langsmith.utils import tracing_is_enabled
 from watt_ai.agent.graph import turn_graph
 from watt_ai.agent.pipeline import PipelineError, run
 from watt_ai.agent.planner import PlanUnavailable
-from watt_ai.agent.routes import COMPOSE, EXECUTE, FOLLOW_UP, PLAN, RULES, VALIDATE
+from watt_ai.agent.routes import COMPOSE, DETAIL, EXECUTE, FOLLOW_UP, PLAN, RULES, VALIDATE
 
 PATHS = {
     START: {PLAN},
@@ -19,7 +19,8 @@ PATHS = {
     RULES: {END, COMPOSE},
     FOLLOW_UP: {COMPOSE},
     COMPOSE: {END, VALIDATE},
-    VALIDATE: {END},
+    VALIDATE: {END, DETAIL},
+    DETAIL: {END},
 }
 
 

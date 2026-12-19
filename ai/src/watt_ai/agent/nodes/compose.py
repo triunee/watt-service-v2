@@ -10,10 +10,9 @@ from langgraph.runtime import Runtime
 from watt_data.query.common import ToolResult
 from watt_data.query.judgement import FACILITIES, Judgement, judge
 
-from ...core.finalize import build, passes
+from ...core.finalize import build
 from ..attempts import Attempt
 from ..block_reason import CONDITION_DROPPED, SCOPE_INCOMPLETE
-from ..composer import apply_narration, narrate
 from ..state import Failure, TurnContext, TurnState
 
 TIE_NOTE = "순위 경계값과 같은 날을 포함해 집계했다"
@@ -34,7 +33,7 @@ def compose_node(state: TurnState, runtime: Runtime[TurnContext]) -> dict[str, A
         with ctx.stages.stage("compose"):
             judgement = _judge(state, final, ctx)
             clauses = (TIE_NOTE,) if state["follow_up"].tie else ()
-            answer, parts = build(
+            answer, _ = build(
                 state["query_id"],
                 state["question"],
                 final.plan,
@@ -44,14 +43,10 @@ def compose_node(state: TurnState, runtime: Runtime[TurnContext]) -> dict[str, A
                 ctx.generated_at,
                 clauses,
             )
-            narration = None
-            if ctx.composer is not None:
-                told = narrate(answer, parts, ctx.composer, lambda a: passes(a, final.plan, judgement, ctx.frames))
-                narration = apply_narration(answer, told, ctx.composer)
     except _Blocked as blocked:
         return {"failure": blocked.failure}
     answer["meta"]["latency_ms"] = max(0, int((ctx.clock() - ctx.started) * 1000))
-    return {"judgement": judgement, "answer": answer, "narration": narration}
+    return {"judgement": judgement, "answer": answer}
 
 
 def _judge(state: TurnState, final: Attempt, ctx: TurnContext) -> Judgement:

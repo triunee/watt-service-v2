@@ -6,9 +6,9 @@ def test_slug_keeps_tag_readable_and_path_safe():
     assert mcr.slug("a/b:c") == "a-b-c"
 
 
-def test_run_env_changes_only_model_and_blanks_composer(monkeypatch):
+def test_run_env_changes_only_model_and_blanks_detail(monkeypatch):
     monkeypatch.setenv("LLM_BASE_URL", "http://host/v1")
-    monkeypatch.setenv("LLM_COMPOSER_MODEL", "narrator")
+    monkeypatch.setenv("LLM_DETAIL_MODEL", "narrator")
     monkeypatch.setenv("LLM_TEMPERATURE", "0.7")
     env = mcr._run_env("tag-a")
     assert env["LLM_MODEL"] == "tag-a"

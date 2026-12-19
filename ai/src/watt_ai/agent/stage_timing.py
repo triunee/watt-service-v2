@@ -1,8 +1,8 @@
 """처리 단계 시간(검증로그 L3 "처리 단계" 칸 재료). 흐름(`pipeline`)이 재고 `Trace.timing`에 담는다. 기록만 하고 분기에 쓰지 않는다.
 
 - `tools`: 도구 실행(`Runner`) 호출 시간 합. 재계획·후속·예비 경로 실행 포함, 오류를 돌려준 호출도 넣는다.
-- `compose`·`validate`: `stage(이름)` 구간 시간. 구간이 예외로 끝나면(그 단계에서 차단) 넣지 않는다 — 도달해 끝낸 단계만 채운다.
-- 계획 LLM 시간은 여기서 재지 않는다(`timed`). 네 칸을 더해도 전체 응답시간과 같지 않다(인자 검증·계획 바로잡기 등은 빠진다).
+- `compose`·`validate`·`detail`: `stage(이름)` 구간 시간. 구간이 예외로 끝나면(그 단계에서 차단) 넣지 않는다 — 도달해 끝낸 단계만 채운다. `detail`은 켰을 때만 기록한다.
+- 계획 LLM 시간은 여기서 재지 않는다(`timed`). 칸을 더해도 전체 응답시간과 같지 않다(인자 검증·계획 바로잡기 등은 빠진다).
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from watt_data.query.frames import Frames
 from ..core.execution import Runner
 
 STAGES = ("tools", "compose", "validate")
+OPTIONAL_STAGES = ("detail",)
 
 
 class StageClock:
@@ -43,8 +44,14 @@ class StageClock:
         self._add(name, self._clock() - started)
 
     def to_dict(self) -> dict[str, int | None]:
-        """단계별 밀리초. 재지 않은 단계는 None(0으로 채우지 않는다)."""
-        return {name: None if name not in self._elapsed else max(0, int(self._elapsed[name] * 1000)) for name in STAGES}
+        """단계별 밀리초. 재지 않은 기본 단계는 None(0으로 채우지 않는다). 선택 단계(`detail`)는 잰 경우만 넣는다."""
+        times: dict[str, int | None] = {
+            name: None if name not in self._elapsed else max(0, int(self._elapsed[name] * 1000)) for name in STAGES
+        }
+        for name in OPTIONAL_STAGES:
+            if name in self._elapsed:
+                times[name] = max(0, int(self._elapsed[name] * 1000))
+        return times
 
     def _add(self, name: str, seconds: float) -> None:
         self._elapsed[name] = self._elapsed.get(name, 0.0) + seconds

@@ -4,7 +4,7 @@ from watt_ai.agent.config import llm_settings
 
 ENV = (
     *("LLM_BASE_URL", "LLM_MODEL", "LLM_API_KEY", "LLM_TEMPERATURE"),
-    *("LLM_TIMEOUT_S", "LLM_EXTRA_BODY", "LLM_COMPOSER_MODEL"),
+    *("LLM_TIMEOUT_S", "LLM_EXTRA_BODY", "LLM_DETAIL_MODEL"),
 )
 
 
@@ -25,7 +25,7 @@ def test_address_and_model_are_enough(monkeypatch):
     monkeypatch.setenv("LLM_MODEL", "base-model")
     settings = llm_settings()
     assert settings.enabled and settings.base_url == "http://llm.example/v1" and settings.model == "base-model"
-    assert settings.composer_model == ""  # 요약을 다듬는 모델은 LLM_MODEL로 대신하지 않는다
+    assert settings.detail_model == ""  # 상세 설명 모델은 LLM_MODEL로 대신하지 않는다
 
 
 def test_reads_given_mapping_instead_of_process_env(monkeypatch):
