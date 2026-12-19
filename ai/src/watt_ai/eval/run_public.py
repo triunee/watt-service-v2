@@ -135,7 +135,7 @@ def _run_environment(before: dict[str, Any], after: dict[str, Any]) -> dict[str,
         "time_limit_s": TIME_LIMIT_S,
         "requested_llm_models": {
             "default": settings.model or None,
-            "composer": settings.composer_model or None,
+            "detail": settings.detail_model or None,
         },
         "requested_llm_extra_body_keys": sorted(settings.extra_body),
     }

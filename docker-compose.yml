@@ -20,8 +20,8 @@ x-llm-env: &llm-env
   LLM_TIMEOUT_S: ${LLM_TIMEOUT_S:-}
   # 서버별 요청 옵션(JSON 객체). 기본값은 thinking을 끈다(Qwen은 이 값이 없으면 켜진 채 답한다). 아무것도 보내지 않으려면 {}
   LLM_EXTRA_BODY: '${LLM_EXTRA_BODY:-{"reasoning_effort": "none"}}'
-  # 요약을 다듬는 모델. DEC-20261218-01로 대체돼 비워 둔다(코드 템플릿)
-  LLM_COMPOSER_MODEL: ${LLM_COMPOSER_MODEL:-}
+  # 상세 설명(detail_answer)을 쓸 모델. 비우면 끄고 LLM_MODEL로 대신하지 않는다
+  LLM_DETAIL_MODEL: ${LLM_DETAIL_MODEL:-}
 
 x-postgres-image: &postgres-image
   # 멀티 아키텍처 index digest (맥 arm64·WSL amd64 공용)

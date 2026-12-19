@@ -9,7 +9,7 @@
 - `watt_ai.core` = **커널**: 도구 실행, 인자 검사, 답 조립, caveat 판정, 06 검증. 순수 계산·검증이라 LangChain·LangGraph·DB·웹 서버를 import 하지 않는다.
 - `watt_ai.agent` = **흐름 제어와 LLM 호출**: 계획 → 실행 → 재계획 → 예비 경로 → 판정 → 조립 → 검증의 순서, 환경변수, 시각, 로그. 커널이 아니라서 LangChain·LangGraph를 쓸 수 있다. 부르는 방향은 `agent → core`뿐이다.
 - **나누는 기준:** LLM·환경변수·시계·파일을 쓰거나 "다음에 무엇을 할지" 정하면 `agent`, 입력만으로 결과가 정해지면 `core`.
-- 코어 재구성 중이다. 흐름은 LangGraph 그래프로, LLM 호출은 `ChatOpenAI`로, 설정은 `LLM_*` 하나로 바꿨다. 상세 설명(`detail_answer`) 작성은 남아 있다.
+- 코어 재구성 중이다. 흐름은 LangGraph 그래프로, LLM 호출은 `ChatOpenAI`로, 설정은 `LLM_*` 하나로 바꿨고, 상세 설명(`detail_answer`) 노드를 붙였다.
 - 근거: `docs/decisions/DEC-20261218-01`. `infra/checks/architecture.toml`의 `[kernel]`·`[forbidden_literals]`가 검사한다.
 
 | 위치 | 커널 | 내용 |
@@ -41,24 +41,26 @@ watt_ai/agent/
 │  ├─ follow_up.py    후속 호출(`followup.py`)을 부르고 답에 쓸 호출을 정한다
 │  ├─ compose.py      status·한계 판정 → 조건·설비 누락 차단 → 답 조립
 │  ├─ validate.py     06 검증
+│  ├─ detail.py       상세 설명(`detail_answer`): `LLM_DETAIL_MODEL` 지정 시만, 실패·검사 탈락은 설명만 비움
 │  └─ attempt_checks.py  시도 기록에 남은 오류 판단(`execute`·`rules` 공용, 노드 아님)
 ├─ followup.py        결과 기반 후속 계획: 순위 결과를 이어받는 호출을 코드로 먼저 만들고, 안 되면 LLM에 한 번 더 묻는다
 ├─ planner.py         LLM 도구 계획(주 경로). 실패는 PlanUnavailable.reason = connection·timeout·bad_response·empty_plan
 ├─ timed.py           계획 LLM 호출 시간 측정 감싸개(`llm_latency_ms`)
 ├─ llm/client.py      `ChatOpenAI`로 OpenAI 호환 서버를 부른다(공급자 교체 = 어댑터 추가). 실패는 LLMError.reason = connection·timeout·bad_response. 자동 재전송·`OPENAI_*` 환경변수·LangSmith 추적은 막아 둔다
+├─ llm/usage.py       쓰임새별(`plan`·`detail`) 토큰 수와 시간(`Trace.llm_usage` → `run.jsonl`·검증로그 `run_log`). 기록만, 실패한 호출은 세지 않는다
 ├─ llm/reply.py       `AIMessage` → 도구 호출 목록(순수 함수). 읽을 수 없는 호출이 하나라도 있으면 형식 불량
-├─ composer.py        LLM 서술(`LLM_COMPOSER_MODEL` 지정 시만, 비우면 템플릿. DEC-20261103-02): 숫자 가린 템플릿 요약을 다시 쓰고, 검증 실패면 템플릿. **이 요약 다듬기는 DEC-20261218-01로 대체됐다.** 코어 재구성 때 상세 설명(`detail_answer`) 작성으로 바꾸고, 그때까지 `LLM_COMPOSER_MODEL`은 비워 둔다
+├─ detail.py          상세 설명 LLM 작성(`LLM_DETAIL_MODEL` 지정 시만, 비우면 끔, `max_tokens` 상한): 사실 목록 → 자리표시자 문장 → 커널 검사(`core.detail`) → 자리 채우기 → 06 재검증
 ├─ attempts.py        계획 시도 기록(Attempt·Trace, 추적 로그 재료)
-├─ stage_timing.py    처리 단계 시간(도구·응답·검증, `Trace.timing` → 검증로그 L3). 기록만, `logs/`·답 JSON에는 넣지 않음
+├─ stage_timing.py    처리 단계 시간(도구·응답·검증·상세 설명, `Trace.timing` → 검증로그 L3). 기록만, `logs/`·답 JSON에는 넣지 않음
 ├─ block_reason.py    답을 내지 못한 사유(코드·문장, stderr·로그 공용). 예외 원문은 넣지 않는다
 ├─ runlog.py          logs/ JSONL(문항당 1줄, `<output>/logs/run.jsonl`). `cli`에서만 부른다
 └─ config.py          환경변수
 ```
 
 ```
-시작 → plan → execute → follow_up → compose → validate → 끝
+시작 → plan → execute → follow_up → compose → validate → detail → 끝
          │ ↖재계획┘ │                  ↑
-         └───→ rules(예비 경로) ────────┘        execute·rules·compose는 실패하면 바로 끝
+         └───→ rules(예비 경로) ────────┘        execute·rules·compose·validate는 실패하면 바로 끝
 ```
 
 - **노드를 고칠 때:** 상태를 직접 바꾸지 않고 바뀐 칸만 돌려준다. `attempts`만 쌓이므로 이번 시도 하나만 담는다.
@@ -91,7 +93,8 @@ watt_ai/core/
 ├─ summary.py        템플릿 3문장 요약(status별 문장 구성)
 ├─ summary_basis.py  요약의 계산 기준 절(산식·누락/포함 설비·조건·관측 기준·도구 안내)
 ├─ summary_format.py 요약 표시 형식(단위별 자릿수·쉼표·기간 표기)
-├─ narration.py      서술 숫자 가림·복원(`[[n]]` 자리표시자, 항목 이름·기호·주장 어휘가 템플릿과 다르면 버림). 순수 함수
+├─ detail/           상세 설명 커널(`facts` 사실 목록·대소 관계, `text` 문장 읽기·자리 채우기·조사 보정, `words` 어휘, `rules` 검사 규칙, `gate` 입구). 순수 함수
+├─ narration.py      이전 요약 서술 숫자 가림·복원(보관용). 순수 함수
 ├─ refusal_text.py   거부 사유·대안 문장(제공 데이터 메타정보에서만)
 ├─ answers.py        06 검증 진입점(스키마·수치 추적·caveat 일관성 묶음)
 ├─ trace.py          요약 숫자 추적(계산 수치 반올림 일치·기간/설비는 요청 인자·evidence·데이터 기간)

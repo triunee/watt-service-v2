@@ -75,3 +75,14 @@ def test_stage_times_from_core_trace_fill_the_other_cells(monkeypatch):
         agent = InProcessAgent()
         agent.ask("q1", "질문")
         assert run_log_of(agent)["timing_ms"] == {"plan": plan_ms, **STAGES}
+
+
+def test_detail_stage_time_is_kept_when_present(monkeypatch):
+    import watt_ai.agent.cli as core_cli
+
+    with_detail = STAGES | {"detail": 210}
+    run = SimpleNamespace(answer=RULE_ANSWER, trace=RULE_TRACE | {"timing_ms": with_detail}, llm_latency_ms=40)
+    monkeypatch.setattr(core_cli, "answer_run", lambda q, text: run)
+    agent = InProcessAgent()
+    agent.ask("q1", "질문")
+    assert run_log_of(agent)["timing_ms"] == {"plan": 40, **with_detail}

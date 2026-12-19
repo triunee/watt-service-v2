@@ -16,7 +16,7 @@ def check(monkeypatch):
     module = importlib.util.module_from_spec(spec)
     monkeypatch.setitem(sys.modules, "llm_check", module)
     spec.loader.exec_module(module)
-    for name in ("LLM_COMPOSER_MODEL", "LLM_EXTRA_BODY", "LLM_TEMPERATURE"):
+    for name in ("LLM_DETAIL_MODEL", "LLM_EXTRA_BODY", "LLM_TEMPERATURE"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("LLM_BASE_URL", BASE + "/")
     monkeypatch.setenv("LLM_MODEL", "some-model")
@@ -72,8 +72,8 @@ def test_missing_setting_fails(check, monkeypatch, capsys, name):
     assert name in capsys.readouterr().err
 
 
-def test_composer_model_is_checked_when_set(check, monkeypatch):
-    monkeypatch.setenv("LLM_COMPOSER_MODEL", "writer")
+def test_detail_model_is_checked_when_set(check, monkeypatch):
+    monkeypatch.setenv("LLM_DETAIL_MODEL", "writer")
     sent: list = []
     monkeypatch.setattr(check, "_request", _fake_server(sent, models=("some-model", "writer")))
     assert check.main() == 0

@@ -77,7 +77,7 @@ vals = {**pw,
         "WATT_AUTH_MODE": "session",
         "WATT_REPLAY_MODE": "off",
         "LLM_MODEL": "watt-mistral-lora:12b-q4km-ctx8192",
-        "LLM_COMPOSER_MODEL": "watt-gemma4-e2b-g20",
+        "LLM_DETAIL_MODEL": "",
         "WATT_REPLAY_DATABASE_URL":
             f"postgresql://watt_replay:{pw['WATT_REPLAY_DB_PASSWORD']}@localhost:{port}/{db}"}
 for k, v in vals.items():
@@ -203,7 +203,7 @@ make ext-check
 ```
 
 - `status: ok`, `auth_mode: session`, `db`·`users` ok. `llm`은 `model: watt-mistral-lora:12b-q4km-ctx8192`이고 컨테이너에서 Ollama에 닿으면 ok(1절 Linux 주의)
-- 서술 모델이 api에 들어갔는지: `docker compose --profile app exec api printenv LLM_COMPOSER_MODEL` → `watt-gemma4-e2b-g20`
+- 상세 설명 모델을 켰으면 api에 들어갔는지: `docker compose --profile app exec api printenv LLM_DETAIL_MODEL`
 - api가 안 뜨고 `WATT_SESSION_SECRET이 비었거나 짧습니다`면 2절이 빠진 것
 
 로그인 쿠키(비밀번호는 화면·명령 기록에 안 남는다):
@@ -251,7 +251,7 @@ make report-backfill
 브라우저 `http://localhost:8080`:
 
 1. 로그인 화면 → "회원가입"으로 새 계정 만들기(가입 계정은 지울 수 없으니 확인용 아이디를 정해서) 또는 `dev`로 로그인
-2. 홈 → 질문 1건 → 검증로그 → 실행 정보 "모델"이 `watt-mistral-lora:12b-q4km-ctx8192+watt-gemma4-e2b-g20`, 프롬프트 `plan_v2+compose_v2`. 모델이 내려가 있던 첫 질문은 적재 시간(약 12초)이 더 걸린다
+2. 홈 → 질문 1건 → 검증로그 → 실행 정보 "모델"과 프롬프트(`plan_v2`, 상세 설명을 켰으면 `+detail_v2`) 확인. 모델이 내려가 있던 첫 질문은 적재 시간(약 12초)이 더 걸린다
 3. 알림 → BR-PV01 2025-09-16 발전량 0 기록 알림 상세(종료 확인)
 4. 운영보고서 → 자동 주간 4건 → 하나 열기 → PDF 내려받기
 5. 운영보고서 → 월간 `2025-09` 만들기 → PDF(A4 4쪽)
@@ -281,7 +281,7 @@ docker compose --profile app up -d api
 | `db-replay-init`이 `on 일 때만 실행` | 5절 첫 명령을 건너뜀 | 5절 처음부터 |
 | `/api/status` 503 `replay_unavailable` | 5절 `reset` 전에 api가 떴거나 reset 실패 | 5절 `reset` → `docker compose --profile app up -d api` |
 | `llm` 실패 | Ollama가 안 떴거나 모델이 없거나 컨테이너에서 못 닿음 | `ollama list`에 두 모델(1절 모델 만들기), Linux는 1절 `OLLAMA_HOST` |
-| 답이 늘 템플릿 문장, 모델 칸에 `+watt-gemma4-e2b-g20` 없음 | `.env`에 `LLM_COMPOSER_MODEL`이 비었거나 api를 다시 안 띄움 | 2절 확인 → `docker compose --profile app up -d api`. 모델 칸에 붙었는데 템플릿이면 서술이 검사에서 걸린 정상 동작 |
+| `detail_answer`가 안 붙고 모델 칸에 `+상세모델` 없음 | `.env`에 `LLM_DETAIL_MODEL`이 비었거나 api를 다시 안 띄움 | 2절 확인 → `docker compose --profile app up -d api`. 모델 칸에 붙었는데 설명이 비면 검사에서 걸린 정상 동작 |
 | 질문마다 10초 넘게 더 걸림 | 두 모델이 함께 못 올라가 번갈아 적재 | `ollama ps`, [확장용 모델 올리기](확장용_모델_올리기.md) 9절 |
 | 포트 사용 중 | 다른 DB·서비스가 5432·8000·8080을 씀 | `.env`의 `POSTGRES_PORT`·`API_PORT`·`WEB_PORT`(DB 포트는 2절 명령 전에) |
 | `make up`이 MinIO 이미지를 못 받음 | 고정한 digest를 Chainguard가 더 내려주지 않음(무료판은 latest만 유지) | 인프라에 보관본(`docker save` tar) 요청 → `docker load -i …` 뒤 다시 |

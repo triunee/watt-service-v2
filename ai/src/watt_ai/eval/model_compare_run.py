@@ -26,8 +26,8 @@ from typing import Any
 
 from .run_item import ROOT
 
-# 비교 조건: 요약을 다듬는 모델은 비우고 LLM_MODEL만 바꾼다(DEC-20261102-02 최종 비교 구성)
-BLANK_VARS = ("LLM_COMPOSER_MODEL",)
+# 비교 조건: 상세 설명 모델은 비우고 LLM_MODEL만 바꾼다(DEC-20261102-02 최종 비교 구성)
+BLANK_VARS = ("LLM_DETAIL_MODEL",)
 OLLAMA_SERVER_VARS = ("OLLAMA_FLASH_ATTENTION", "OLLAMA_KV_CACHE_TYPE", "OLLAMA_NUM_PARALLEL")
 PS_INTERVAL_S = 5.0
 

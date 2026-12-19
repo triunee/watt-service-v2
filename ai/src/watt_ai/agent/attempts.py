@@ -42,8 +42,10 @@ class Trace:
     fallback_planned: bool = False  # 예비 경로 계획이 `attempts` 끝에 들어 있는지
     follow_ups: int = 0  # `attempts` 끝에 든 결과 기반 후속 계획 수(DEC-20261031-01)
     follow_up_failed: str | None = None  # 후속 단계 실패 사유. 실패하면 1단계 결과로 partial을 낸다
-    narration: str | None = None  # 요약 서술 결과(`composer`): llm · template:<사유>, 서술기를 안 썼으면 None
+    detail_outcome: str | None = None  # 상세 설명 결과(`detail`): llm · empty:<사유> · off, 도달 전 차단이면 None
     timing: Mapping[str, int | None] | None = None  # 처리 단계 시간(`stage_timing`). 기록용, `logs/`에는 넣지 않는다
+    # 쓰임새별 토큰 수(`llm.usage`). LLM 응답이 없으면 None
+    llm_usage: Mapping[str, Mapping[str, int | None]] | None = None
 
     @property
     def replans(self) -> int:
@@ -53,7 +55,8 @@ class Trace:
     def to_dict(self) -> dict[str, Any]:
         """추적 로그용(DEC-20261027-03 `logs/` 명세의 plans·replans·fallback_reason + 대체 관계)."""
         final = self.attempts[-1].plan if self.attempts else None
-        return {
+        active_detail = self.detail_outcome if self.detail_outcome not in (None, "off") else None
+        data: dict[str, Any] = {
             "plan_source": final.source if final else None,
             "model": final.model if final else "none",
             "prompt_version": final.prompt_version if final else "none",
@@ -78,6 +81,11 @@ class Trace:
             "replacements": [r.to_dict() for r in self.replacements],
             "follow_ups": self.follow_ups,
             "follow_up_failed": self.follow_up_failed,
-            "narration": self.narration,
+            "narration": active_detail,
             "timing_ms": dict(self.timing) if self.timing is not None else None,
         }
+        if active_detail is not None:
+            data["detail_outcome"] = active_detail
+        if self.llm_usage is not None:
+            data["llm_usage"] = {purpose: dict(total) for purpose, total in self.llm_usage.items()}
+        return data

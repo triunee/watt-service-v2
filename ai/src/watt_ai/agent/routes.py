@@ -7,7 +7,7 @@ from langgraph.graph import END
 from .state import TurnState
 
 PLAN, EXECUTE, RULES, FOLLOW_UP = "plan", "execute", "rules", "follow_up"
-COMPOSE, VALIDATE = "compose", "validate"
+COMPOSE, VALIDATE, DETAIL = "compose", "validate", "detail"
 
 
 def after_plan(state: TurnState) -> str:
@@ -34,3 +34,8 @@ def after_rules(state: TurnState) -> str:
 def after_compose(state: TurnState) -> str:
     """조립 다음: 실패했으면 끝, 아니면 검증."""
     return END if state["failure"] else VALIDATE
+
+
+def after_validate(state: TurnState) -> str:
+    """검증 다음: 실패했으면 끝, 아니면 상세 설명."""
+    return END if state["failure"] else DETAIL

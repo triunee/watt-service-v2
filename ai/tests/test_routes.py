@@ -7,6 +7,7 @@ from langgraph.graph import END
 
 from watt_ai.agent.routes import (
     COMPOSE,
+    DETAIL,
     EXECUTE,
     FOLLOW_UP,
     PLAN,
@@ -16,6 +17,7 @@ from watt_ai.agent.routes import (
     after_execute,
     after_plan,
     after_rules,
+    after_validate,
 )
 from watt_ai.agent.state import Failure
 from watt_ai.core.planning import ToolFeedback
@@ -60,3 +62,8 @@ def test_rules_go_to_compose_unless_failed():
 def test_compose_goes_to_validate_unless_failed():
     assert after_compose(state()) == VALIDATE
     assert after_compose(state(failure=Failure("condition_dropped", "합성"))) == END
+
+
+def test_validate_goes_to_detail_unless_failed():
+    assert after_validate(state()) == DETAIL
+    assert after_validate(state(failure=Failure("schema_invalid", "합성"))) == END

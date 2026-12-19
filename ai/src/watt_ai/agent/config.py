@@ -8,8 +8,7 @@
     LLM_TEMPERATURE      비우면 0
     LLM_TIMEOUT_S        요청 제한 시간(초). 비우면 60
     LLM_EXTRA_BODY       요청 본문에 더할 JSON 객체(서버별 옵션, 예: {"reasoning_effort": "none"})
-    LLM_COMPOSER_MODEL   요약을 다듬을 모델. 비우면 코드 템플릿. DEC-20261218-01로 대체돼 비워 둔다
-                         (상세 설명 작성으로 바꿀 때 그 코드와 함께 없앤다)
+    LLM_DETAIL_MODEL     상세 설명(`detail_answer`)을 쓸 모델. 비우면 끔(`LLM_MODEL`로 대신하지 않는다)
 
 LLM_BASE_URL·LLM_MODEL이 비면 도구 계획은 예비 경로(규칙 해석기)로 간다(`service.UnconfiguredPlanner`).
 """
@@ -35,7 +34,7 @@ class LLMSettings:
     temperature: float = 0.0
     timeout_s: float = DEFAULT_TIMEOUT_S
     extra_body: Mapping[str, Any] = field(default_factory=dict)
-    composer_model: str = ""
+    detail_model: str = ""
 
     @property
     def enabled(self) -> bool:
@@ -71,5 +70,5 @@ def llm_settings(env: Mapping[str, str] | None = None, *, default_timeout_s: flo
         temperature=float(get("LLM_TEMPERATURE") or 0),
         timeout_s=float(get("LLM_TIMEOUT_S") or default_timeout_s),
         extra_body=_extra_body(get("LLM_EXTRA_BODY")),
-        composer_model=get("LLM_COMPOSER_MODEL"),
+        detail_model=get("LLM_DETAIL_MODEL"),
     )

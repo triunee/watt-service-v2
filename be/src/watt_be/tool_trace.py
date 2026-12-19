@@ -50,4 +50,6 @@ def run_log(trace: Mapping[str, Any] | None) -> dict[str, Any]:
         **{k: trace.get(k) for k in _KEEP},
         "plans": list(trace.get("plans") or []),
         "tool_calls": tool_calls(trace),
+        # 쓰임새별 토큰 수(watt_ai.agent.llm.usage). LLM 응답이 없던 질문에는 칸을 두지 않는다
+        **({"llm_usage": trace["llm_usage"]} if trace.get("llm_usage") else {}),
     }

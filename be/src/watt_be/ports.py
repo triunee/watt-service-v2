@@ -47,6 +47,8 @@ def timing(plan_ms: int | None, trace: Mapping[str, Any] | None = None) -> dict[
     """
     stages = (trace or {}).get("timing_ms") or {}
     cells = {"plan": plan_ms} | {name: stages.get(name) for name in _STAGES}
+    if stages.get("detail") is not None:
+        cells["detail"] = stages["detail"]
     if all(value is None for value in cells.values()):
         return {}
     return {"timing_ms": cells}

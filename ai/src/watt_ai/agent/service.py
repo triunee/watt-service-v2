@@ -11,7 +11,7 @@
     8 no_calls               실패한 호출 없이 계획이 빔
 
 LLM 설정(`LLM_BASE_URL`·`LLM_MODEL`)이 비면 주 계획기는 접속 실패(`connection`)로 끝나고 예비 경로로 간다.
-요약을 다듬는 LLM은 `LLM_COMPOSER_MODEL`을 지정했을 때만 쓴다. 비면 템플릿 요약이다(DEC-20261218-01, 비워 둔다).
+상세 설명(`detail_answer`)은 `LLM_DETAIL_MODEL`을 지정했을 때만 쓴다. 비면 끄고 `LLM_MODEL`로 대신하지 않는다.
 """
 
 from __future__ import annotations
@@ -36,10 +36,10 @@ from ..core.planning.rules_plan import RulesPlanner
 from ..core.planning.tool_defs import tool_definitions
 from ..core.prompts import FacilityRow, plan_prompt
 from .block_reason import CONDITION_DROPPED, INTERNAL_ERROR, SCOPE_INCOMPLETE, BlockReason, describe
-from .composer import Composer, LLMComposer
 from .config import LLMSettings, llm_settings
+from .detail import DetailWriter, LLMDetailWriter
 from .followup import RuleFollow
-from .llm.client import OpenAIChatClient
+from .llm import MeteredClient, OpenAIChatClient, UsageMeter
 from .pipeline import PipelineError, PipelineRun, run
 from .planner import LLMPlanner, PlanUnavailable
 from .timed import TimedPlanner
@@ -133,18 +133,19 @@ def rule_follow(frames: Frames) -> RuleFollow:
     return build
 
 
-def llm_planner(frames: Frames, settings: LLMSettings) -> Planner:
+def llm_planner(frames: Frames, settings: LLMSettings, usage: UsageMeter) -> Planner:
     if not settings.enabled:
         return UnconfiguredPlanner()
     prompt = plan_prompt(facility_rows(frames), (SUPPORTED_START, SUPPORTED_END))
-    return LLMPlanner(OpenAIChatClient(settings), prompt, tool_definitions())
+    return LLMPlanner(MeteredClient(OpenAIChatClient(settings), usage, "plan"), prompt, tool_definitions())
 
 
-def composer_for(settings: LLMSettings) -> Composer | None:
-    """`LLM_COMPOSER_MODEL`이 비면 None(템플릿). `LLM_MODEL`로 대신하지 않는다."""
-    if not (settings.enabled and settings.composer_model):
+def detail_for(settings: LLMSettings, usage: UsageMeter) -> DetailWriter | None:
+    """`LLM_DETAIL_MODEL`이 비면 None(상세 설명 끔). `LLM_MODEL`로 대신하지 않는다."""
+    if not (settings.base_url and settings.detail_model):
         return None
-    return LLMComposer.from_client(OpenAIChatClient(replace(settings, model=settings.composer_model)))
+    client = OpenAIChatClient(replace(settings, model=settings.detail_model))
+    return LLMDetailWriter.from_client(MeteredClient(client, usage, "detail"))
 
 
 def run_question(
@@ -187,14 +188,22 @@ def answer_run(
 ) -> AnswerRun:
     """질문 하나에 06 스키마 답과 추적 로그 재료(파일 입출력 없음). 실패하면 `AnswerError`."""
     timer: TimedPlanner | None = None
+    usage = UsageMeter()
     try:
         frames, settings = frames_loader(), settings_loader()
-        planner = llm_planner(frames, settings)
+        planner = llm_planner(frames, settings, usage)
         if settings.enabled:
             planner = timer = TimedPlanner(planner)
         fallback = RulesPlanner.from_frames(frames)
         result = run_question(
-            query_id, question, frames, planner, fallback, **pipeline_options(frames), composer=composer_for(settings)
+            query_id,
+            question,
+            frames,
+            planner,
+            fallback,
+            **pipeline_options(frames),
+            detail=detail_for(settings, usage),
+            usage=usage,
         )
         return AnswerRun(result.answer, result.trace.to_dict(), timer.latency_ms if timer else None)
     except AnswerError as error:

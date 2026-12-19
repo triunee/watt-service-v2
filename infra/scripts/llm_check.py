@@ -1,7 +1,7 @@
 """make llm-check: 도커 밖 LLM 서버(OpenAI 호환 API: Ollama·vLLM·furiosa-llm) 연결 확인.
 
 컨테이너 안에서 실행해 host.docker.internal 경로까지 확인한다. 시연 앱(api)과 같은 설정을 받는다.
-  LLM_BASE_URL + LLM_MODEL, (설정했으면) LLM_COMPOSER_MODEL. 키는 LLM_API_KEY
+  LLM_BASE_URL + LLM_MODEL, (설정했으면) LLM_DETAIL_MODEL. 키는 LLM_API_KEY
 서버 옵션(LLM_EXTRA_BODY)도 실제 질의와 같이 보낸다. thinking이 꺼졌는지는 출력의 "thinking N자"로 본다(0이어야 꺼진 것).
 GET /models 1회, 모델마다 짧은 질문 1회. 첫 질문 시간에는 모델 적재 시간이 포함된다.
 주소·모델명은 코드에 쓰지 않고 환경변수로만 받는다.
@@ -84,7 +84,7 @@ def main() -> int:
     print(f"요청 옵션: {json.dumps(extra, ensure_ascii=False)}")
 
     failed = False
-    for label in ("LLM_MODEL", "LLM_COMPOSER_MODEL"):
+    for label in ("LLM_MODEL", "LLM_DETAIL_MODEL"):
         model = _env(label)
         if not model:
             continue

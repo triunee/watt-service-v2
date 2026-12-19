@@ -64,6 +64,7 @@ class ChatClient(Protocol):
         tools: Sequence[Mapping[str, Any]],
         *,
         timeout_s: float | None = None,
+        max_tokens: int | None = None,
     ) -> ToolCallReply: ...
 
 
@@ -105,15 +106,19 @@ class OpenAIChatClient:
         tools: Sequence[Mapping[str, Any]],
         *,
         timeout_s: float | None = None,
+        max_tokens: int | None = None,
     ) -> ToolCallReply:
         timeout = self.effective_timeout(timeout_s)
         if timeout <= 0:
             raise LLMError("timeout", "남은 시간이 없어 호출하지 않았다")
-        chat = self._chat.bind(tools=[dict(t) for t in tools], tool_choice="auto") if tools else self._chat
+        chat: Any = self._chat.bind(tools=[dict(t) for t in tools], tool_choice="auto") if tools else self._chat
+        invoke_kwargs: dict[str, Any] = {"timeout": timeout}
+        if max_tokens is not None:
+            invoke_kwargs["extra_body"] = {**self.settings.extra_body, "max_tokens": max_tokens}
         started = time.perf_counter()
         try:
             with tracing_context(enabled=False):
-                message = chat.invoke([dict(m) for m in messages], timeout=timeout)
+                message = chat.invoke([dict(m) for m in messages], **invoke_kwargs)
             return parse_message(message, self.model, time.perf_counter() - started)
         except Exception as error:
             failure = _failure(error, timeout)

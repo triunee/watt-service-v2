@@ -3,7 +3,7 @@
 import pytest
 from langchain_core.messages import AIMessage
 
-from watt_ai.agent.llm import MalformedReply, parse_message
+from watt_ai.agent.llm import MalformedReply, TokenUsage, parse_message
 
 
 def call(name, args):
@@ -57,3 +57,9 @@ def test_one_unreadable_call_rejects_the_whole_reply():
 def test_malformed_message_raises(message):
     with pytest.raises(MalformedReply):
         parse_message(message, "m")
+
+
+def test_usage_is_read_from_the_message():
+    counted = {"input_tokens": 12, "output_tokens": 3, "total_tokens": 15}
+    assert parse_message(AIMessage("글", usage_metadata=counted), "m").usage == TokenUsage(12, 3)
+    assert parse_message(AIMessage("글"), "m").usage is None

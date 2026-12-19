@@ -149,6 +149,14 @@ def test_no_tools_sends_no_tool_keys(serve):
     assert reply.content == "문장"
 
 
+def test_max_tokens_is_sent_only_when_given(serve):
+    server = serve(reply_with(200, ok_body({"content": "문장"})))
+    client = OpenAIChatClient(settings(server.base_url, extra_body={"reasoning_effort": "none"}))
+    client.complete(MESSAGES, (), max_tokens=256)
+    body = server.requests[0]["body"]
+    assert body["max_tokens"] == 256 and body["reasoning_effort"] == "none"
+
+
 def test_extra_body_reaches_server(serve):
     server = serve(reply_with(200, ok_body({"content": ""})))
     client = OpenAIChatClient(settings(server.base_url, extra_body={"reasoning_effort": "none", "top_k": 1}))
