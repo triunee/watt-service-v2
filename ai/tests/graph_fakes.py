@@ -6,8 +6,10 @@ from datetime import UTC, datetime
 
 from langgraph.runtime import Runtime
 
+from watt_ai.agent.attempts import Attempt
 from watt_ai.agent.stage_timing import StageClock
 from watt_ai.agent.state import TurnContext, start_state
+from watt_ai.core.execution import execute
 from watt_ai.core.planning import Plan, PlannedCall
 from watt_data.query import registry
 
@@ -51,3 +53,10 @@ def runtime(frames=None, *, planner=None, **options) -> Runtime[TurnContext]:
 
 def state(**changes):
     return {**start_state("T1", QUESTION), **changes}
+
+
+def ready(frames, *calls, **changes):
+    """도구 실행까지 끝나 조립할 수 있는 상태."""
+    attempt = Attempt(llm_plan(*calls), execute(llm_plan(*calls), frames))
+    records = tuple(item.record() for item in attempt.executed)
+    return state(**{"attempts": (attempt,), "final": attempt, "records": records, **changes})
