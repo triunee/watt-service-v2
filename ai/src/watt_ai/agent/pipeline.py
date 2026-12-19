@@ -49,9 +49,8 @@ from .composer import Composer, apply_narration, narrate
 from .followup import FollowUp, MissingMetrics, RuleFollow, follow_up
 from .planner import PlanUnavailable
 from .stage_timing import StageClock
-from .state import ConditionGap, PlanCheck, PlanFix, ScopeGap
+from .state import MAX_PLANS, ConditionGap, PlanCheck, PlanFix, ScopeGap
 
-MAX_PLANS = 2
 NOT_IMPLEMENTED = "not_implemented"
 TIE_NOTE = "순위 경계값과 같은 날을 포함해 집계했다"
 REFUSE = "refuse"

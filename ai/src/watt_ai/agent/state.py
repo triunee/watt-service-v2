@@ -26,6 +26,7 @@ from .composer import Composer
 from .followup import FollowUp, MissingMetrics, RuleFollow
 from .stage_timing import StageClock
 
+MAX_PLANS = 2  # 주 계획기를 부르는 횟수: 첫 계획 + 재계획 1회(DEC-20261031-01 결정 4)
 PlanFix = Callable[[str, Plan], Plan]
 PlanCheck = Callable[[str, Plan, Frames], Mapping[int, ToolError]]
 ConditionGap = Callable[[str, Sequence[PlannedCall]], bool]
@@ -69,7 +70,7 @@ class TurnState(TypedDict):
     question: str
 
     # 계획과 실행
-    plan: Plan | None  # 아직 실행하지 않은 계획
+    plan: Plan | None  # 마지막으로 받은 계획
     attempts: Annotated[tuple[Attempt, ...], add]
     feedback: tuple[ToolFeedback, ...]
     fallback_reason: str | None
