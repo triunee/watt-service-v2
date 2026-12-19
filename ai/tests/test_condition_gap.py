@@ -79,12 +79,12 @@ def test_only_calls_without_the_condition_are_a_gap():
 
 
 class Down:
-    def plan(self, question, feedback=()):
+    def plan(self, question, feedback=(), previous=()):
         raise PlanUnavailable("timeout", "합성 시간 초과")
 
 
 class Fixed:
-    def plan(self, question, feedback=()):
+    def plan(self, question, feedback=(), previous=()):
         return Plan((PLAIN,), "llm", "m", "v")
 
 

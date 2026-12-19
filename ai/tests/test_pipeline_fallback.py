@@ -38,7 +38,7 @@ class FakeLLM:
     def __init__(self, *steps):
         self.steps, self.calls = list(steps), 0
 
-    def plan(self, question, feedback=()):
+    def plan(self, question, feedback=(), previous=()):
         step = self.steps[self.calls]
         self.calls += 1
         if isinstance(step, Exception):
@@ -50,7 +50,7 @@ class FixedRules:
     def __init__(self, calls):
         self.calls, self.asked = list(calls), 0
 
-    def plan(self, question, feedback=()):
+    def plan(self, question, feedback=(), previous=()):
         self.asked += 1
         return Plan(tuple(self.calls), "rules")
 

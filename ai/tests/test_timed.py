@@ -13,7 +13,7 @@ class Inner:
     def __init__(self):
         self.seen = []
 
-    def plan(self, question, feedback=()):
+    def plan(self, question, feedback=(), previous=()):
         self.seen.append((question, feedback))
         if feedback:
             raise PlanUnavailable("timeout", "합성 시간 초과")

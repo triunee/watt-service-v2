@@ -61,7 +61,7 @@ class RecordedPlanner:
             raise ValueError(f"모르는 재생 방식: {scenario}")
         self.item, self.scenario, self.plans = item, scenario, 0
 
-    def plan(self, question: str, feedback: Sequence[ToolFeedback] = ()) -> Plan:
+    def plan(self, question: str, feedback: Sequence[ToolFeedback] = (), previous: Sequence[PlannedCall] = ()) -> Plan:
         self.plans += 1
         if self.scenario == NO_PLAN or (self.scenario == REPLAN_FAILS and self.plans > 1):
             raise PlanUnavailable("timeout", "재생: 계획 없음")

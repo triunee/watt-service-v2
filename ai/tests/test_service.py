@@ -64,7 +64,7 @@ def test_tool_error_is_exhausted_exit_6(frames):
     bad = PlannedCall("없는_도구", {})
 
     class Bad:
-        def plan(self, question, feedback=()):
+        def plan(self, question, feedback=(), previous=()):
             return Plan((bad,), "llm")
 
     with pytest.raises(service.AnswerError) as caught:

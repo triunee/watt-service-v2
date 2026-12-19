@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from watt_ai.agent.llm import LLMError, RawCall, ToolCallReply
 from watt_ai.agent.planner import LLMPlanner, PlanUnavailable, replan_message, tool_parameters
-from watt_ai.core.planning import Planner, ToolFeedback
+from watt_ai.core.planning import PlannedCall, Planner, ToolFeedback
 from watt_ai.core.planning.tool_defs import tool_definitions
 from watt_ai.core.prompts import RenderedPrompt
 
@@ -89,9 +91,9 @@ def test_replan_appends_previous_calls_errors_and_allowed_arguments():
     bad = ("get_generation", {"start_date": "2024-03", "end_date": "2024-03", "aggregation": "sum"})
     client = FakeClient(_reply(bad), _reply(GEN_A))
     planner = LLMPlanner(client, PROMPT, TOOLS)
-    planner.plan("가람 1호기 3월 발전량")
+    first = planner.plan("가람 1호기 3월 발전량")
     error = {"error": "bad_arguments", "message": "get_generation에 없는 인자: aggregation", "field": "aggregation"}
-    plan = planner.plan("가람 1호기 3월 발전량", [ToolFeedback(0, "get_generation", error)])
+    plan = planner.plan("가람 1호기 3월 발전량", [ToolFeedback(0, "get_generation", error)], first.calls)
     user = client.sent[1][1]["content"]
     assert user.startswith("가람 1호기 3월 발전량\n\n")
     assert '"aggregation": "sum"' in user and "bad_arguments" in user
@@ -106,6 +108,21 @@ def test_new_question_forgets_previous_plan():
     planner.plan("첫 합성 질문")
     planner.plan("둘째 합성 질문")
     assert client.sent[1][1]["content"] == "둘째 합성 질문"
+
+
+def test_replan_shows_the_given_previous_plan_not_what_the_model_sent():
+    """모델이 낸 계획을 흐름이 바로잡은 뒤 실행했으면, 재계획 문장의 앞 계획은 바로잡은 쪽이다.
+
+    예전에는 계획기가 모델이 낸 계획을 기억해 넘겼다. 오류 위치는 실행한 계획 기준이라 둘이 어긋났다.
+    """
+    sent = ("get_generation", {"start_date": "2024-03", "end_date": "2024-03", "aggregation": "sum"})
+    client = FakeClient(_reply(sent), _reply(GEN_A))
+    planner = LLMPlanner(client, PROMPT, TOOLS)
+    planner.plan("가람 1호기 3월 발전량")
+    executed = (PlannedCall(*GEN_B), PlannedCall(*sent))  # 바로잡기가 앞에 호출을 하나 넣었다
+    planner.plan("가람 1호기 3월 발전량", [ToolFeedback(1, "get_generation", {"error": "bad_arguments"})], executed)
+    previous = json.loads(client.sent[1][1]["content"].split("앞 계획: ", 1)[1].split("\n", 1)[0])
+    assert [(c["name"], c["arguments"]) for c in previous] == [GEN_B, sent]
 
 
 def test_replan_message_only_lists_arguments_of_failed_tools():

@@ -46,7 +46,9 @@ class ToolFeedback:
 
 
 class Planner(Protocol):
-    def plan(self, question: str, feedback: Sequence[ToolFeedback] = ()) -> Plan: ...
+    def plan(self, question: str, feedback: Sequence[ToolFeedback] = (), previous: Sequence[PlannedCall] = ()) -> Plan:
+        """`previous`는 재계획일 때 오류가 난 그 계획(바로잡기를 거쳐 실행한 호출)이다. `feedback`의 `index`가 가리킨다."""
+        ...
 
 
 @dataclass(frozen=True)

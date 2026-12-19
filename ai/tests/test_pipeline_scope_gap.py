@@ -37,7 +37,7 @@ class Fixed:
     def __init__(self, *calls):
         self.calls = calls
 
-    def plan(self, question, feedback=()):
+    def plan(self, question, feedback=(), previous=()):
         return Plan(tuple(self.calls), "llm", "m", "v")
 
 

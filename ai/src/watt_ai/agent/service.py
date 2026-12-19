@@ -90,7 +90,9 @@ class AnswerRun:
 class UnconfiguredPlanner:
     """LLM 설정이 비었을 때의 주 계획기. 항상 접속 실패로 끝나 예비 경로로 넘긴다."""
 
-    def plan(self, question: str, feedback: tuple[ToolFeedback, ...] = ()) -> Plan:
+    def plan(
+        self, question: str, feedback: tuple[ToolFeedback, ...] = (), previous: tuple[PlannedCall, ...] = ()
+    ) -> Plan:
         raise PlanUnavailable("connection", "LLM_BASE_URL·LLM_MODEL이 비어 있다")
 
 

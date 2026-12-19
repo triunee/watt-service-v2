@@ -29,7 +29,7 @@ class FixedPlanner:
     def __init__(self, calls: Sequence[Call]) -> None:
         self._plan = Plan(tuple(PlannedCall(c.name, c.arguments) for c in calls), "llm", REFERENCE, REFERENCE)
 
-    def plan(self, question: str, feedback: Sequence[ToolFeedback] = ()) -> Plan:
+    def plan(self, question: str, feedback: Sequence[ToolFeedback] = (), previous: Sequence[PlannedCall] = ()) -> Plan:
         return self._plan
 
 

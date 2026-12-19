@@ -64,9 +64,9 @@ def test_external_tracing_stays_off_even_if_the_environment_turns_it_on(graph_fr
     seen = []
 
     class Watching(FakePlanner):
-        def plan(self, question, feedback=()):
+        def plan(self, question, feedback=(), previous=()):
             seen.append(tracing_is_enabled())
-            return super().plan(question, feedback)
+            return super().plan(question, feedback, previous)
 
     try:
         assert tracing_is_enabled()

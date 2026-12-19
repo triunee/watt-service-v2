@@ -18,13 +18,14 @@ QUESTION = "가나태양광 2025년 1월 발전량 합계를 정리해 주세요
 
 
 class FakePlanner:
-    """부를 때마다 정해 둔 계획(호출 목록)을 내거나 예외를 던진다. 받은 피드백을 기록한다."""
+    """부를 때마다 정해 둔 계획(호출 목록)을 내거나 예외를 던진다. 받은 피드백과 앞 계획을 기록한다."""
 
     def __init__(self, *steps, source="llm"):
-        self.steps, self.source, self.feedbacks = list(steps), source, []
+        self.steps, self.source, self.feedbacks, self.previous = list(steps), source, [], []
 
-    def plan(self, question, feedback=()):
+    def plan(self, question, feedback=(), previous=()):
         self.feedbacks.append(tuple(feedback))
+        self.previous.append(tuple(previous))
         step = self.steps[len(self.feedbacks) - 1]
         if isinstance(step, Exception):
             raise step
