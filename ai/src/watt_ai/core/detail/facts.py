@@ -38,6 +38,8 @@ _DISPLAY = {
     "kwh_per_kw_mj": "용량·일사량당 발전량",
 }
 _OPERATORS = {">=": "이상", ">": "초과", "<=": "이하", "<": "미만"}
+# 같은 지표에서 `kind` 인자로 원천 열을 고르는 도구: 지표 → {kind: 열}. 기본 열이 아니면 항목 이름에 kind를 붙인다
+_KIND_COLUMNS = {m.SMP_METRIC.name: m.SMP_KINDS}
 _DATE_NAME = re.compile(r"\d{4}-\d{2}(?:-\d{2})?")
 _MONTH = re.compile(r"\((\d{4})-(\d{2})(?!-)")  # 기여 분석 이름 속 달: `발전량 몫(2024-05)`
 _DETAIL = re.compile(r"\s*\(.*\)$")
@@ -144,6 +146,7 @@ def vocabulary_of(facts: Sequence[Fact]) -> dict[str, tuple[str, str]]:
     for name in m.METRICS:
         shown = _DISPLAY.get(name, name)
         words[shown] = words[name] = (ITEM, shown)
+    words |= {item: (ITEM, item) for f in facts for item in f.names[ITEM]}  # `SMP 최대`처럼 kind를 붙인 이름
     words |= {label: (LABEL, label) for f in facts for label in f.names[LABEL]}
     # `기간 합계 차이`처럼 붙여 쓰면 파생 수치 이름 하나로 읽는다
     derived = [x for x in (DIFFERENCE, RATIO) if any(x in f.names[LABEL] for f in facts)]
@@ -179,9 +182,10 @@ def _fact(
     result = item.result
     assert isinstance(result, ToolResult)
     metric = result.usage.metrics[0] if result.usage.metrics else ""
+    shown = _item(metric, item.call.args)
     name, row = figure["name"], _is_row(figure)
     names = {
-        ITEM: frozenset({_DISPLAY.get(metric, metric)} if metric else ()),
+        ITEM: frozenset({shown} if shown else ()),
         LABEL: _labels(base if row else name, metric, figure.get("facility_id")),
         FACILITY: _facilities(figure, item, scopes),
         PERIOD: frozenset({scopes.add(PERIOD, _period(figure))} if figure.get("period_start") else ()),
@@ -200,8 +204,16 @@ def _fact(
         names[LABEL] = frozenset({_DETAIL.sub("", name).replace(metric, _DISPLAY.get(metric, metric))})
         names[PERIOD] = frozenset(scopes.add(PERIOD, when) for when in _analysed_period(name, result))
         return Fact(number, text, figure["value"], names)
-    measure = (metric, figure["unit"], *sorted(names[LABEL]))
+    measure = (shown, figure["unit"], *sorted(names[LABEL]))
     return Fact(number, text, figure["value"], names, measure, group=owner if row else None)
+
+
+def _item(metric: str, args: Mapping[str, Any]) -> str:
+    """문장에 쓰는 항목 이름. `kind`로 기본이 아닌 열을 골랐으면 붙인다(`SMP 최대`). 안 붙이면 다른 열의 값이 같은 이름이 된다."""
+    shown = _DISPLAY.get(metric, metric)
+    kind = args.get("kind")
+    column = _KIND_COLUMNS.get(metric, {}).get(str(kind))
+    return shown if column is None or column == m.METRICS[metric].column else f"{shown} {kind}"
 
 
 def _labels(name: str | None, metric: str, facility: str | None) -> frozenset[str]:

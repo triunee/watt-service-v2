@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 
 from assembly_fakes import executed, judgement, result, synthetic_frames, total
 from detail_fakes import BY_FACILITY
 
 from watt_ai.core.assembly import assemble
+from watt_ai.core.detail import check
 from watt_ai.core.detail.facts import ALL_FACILITIES, build_sheet
 from watt_data.query.common import ValueRow
 
@@ -112,3 +114,25 @@ def test_lines_show_no_digit_outside_tokens(tmp_path):
 def test_vocabulary_knows_metrics_outside_this_answer():
     assert BY_FACILITY.vocabulary["일사량"] == ("항목", "일사량")
     assert BY_FACILITY.vocabulary["추정정산액"] == ("항목", "추정 정산액")
+
+
+def _smp(kind, mean):
+    res = result([total(mean, unit="원/kWh", label="기간 평균")], tool="get_smp", facility_tool=False)
+    return executed(
+        "get_smp", _args("2025-01", "2025-01", kind=kind), replace(res, usage=replace(res.usage, metrics=("SMP",)))
+    )
+
+
+def test_smp_kind_other_than_default_is_part_of_the_item_name(tmp_path):
+    sheet = _sheet(tmp_path, _smp("최대", 150.0), _smp("최소", 90.0))
+    high, low = sheet.facts[:2]
+    assert high.names["항목"] == {"SMP 최대"} and low.names["항목"] == {"SMP 최소"}
+    # 다른 열의 값이라 견주지 않는다. 이름이 같았을 때는 어느 문장도 두 값을 가를 수 없었다
+    assert sheet.order(1, 2) is None
+    assert check("[[기간1]] SMP 최대 기간 평균은 [[1]]입니다.", sheet) is None
+    assert check("[[기간1]] SMP 기간 평균은 [[1]]입니다.", sheet) == "wrong_name"
+
+
+def test_default_smp_kind_keeps_the_plain_name(tmp_path):
+    sheet = _sheet(tmp_path, _smp("주간평균", 120.0))
+    assert sheet.facts[0].names["항목"] == {"SMP"}
