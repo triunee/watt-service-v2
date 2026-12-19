@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from watt_ai.core.llm import MalformedReply, parse_message, parse_response
+from watt_ai.agent.llm import MalformedReply, parse_message, parse_response
 
 
 def test_tool_calls_with_string_and_object_arguments():

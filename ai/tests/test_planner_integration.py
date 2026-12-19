@@ -10,9 +10,9 @@ from datetime import date
 
 import pytest
 
-from watt_ai.core.config import llm_settings
-from watt_ai.core.llm import OpenAIChatClient
-from watt_ai.core.planning.llm import LLMPlanner
+from watt_ai.agent.config import llm_settings
+from watt_ai.agent.llm import OpenAIChatClient
+from watt_ai.agent.planner import LLMPlanner
 from watt_ai.core.planning.tool_defs import implemented_tool_names, tool_definitions
 from watt_ai.core.prompts import CURRENT_PLAN, FacilityRow, plan_prompt
 

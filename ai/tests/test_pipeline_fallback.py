@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from watt_ai.core.pipeline import MAX_PLANS, PipelineError, run
+from watt_ai.agent.pipeline import MAX_PLANS, PipelineError, run
+from watt_ai.agent.planner import PlanUnavailable
 from watt_ai.core.planning import Plan, PlannedCall
-from watt_ai.core.planning.llm import PlanUnavailable
 from watt_ai.core.planning.rules_plan import RulesPlanner
 from watt_contracts import schema_errors
 from watt_data.query import registry

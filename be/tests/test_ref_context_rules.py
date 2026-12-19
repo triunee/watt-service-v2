@@ -1,4 +1,4 @@
-"""알림 참고 줄 + 질문이 규칙 기반 경로(InProcessAgent 와 같은 core.cli.answer)에서 물은 지표로 답하는지.
+"""알림 참고 줄 + 질문이 규칙 기반 경로(InProcessAgent 와 같은 agent.cli.answer)에서 물은 지표로 답하는지.
 
 - 지표 없이 물으면 줄에 "발전량"을 붙여야 답한다(없으면 규칙 해석기가 지표를 못 찾아 not_implemented, 화면에서 시스템 오류).
 - 발전량이 아닌 지표를 써서 물으면 줄에 "발전량"을 붙이지 않아야 그 지표로 답한다(붙이면 지표 표 첫 줄인 발전량이 먼저 잡힌다).
@@ -29,7 +29,7 @@ SYSTEM_OK = ("answered", "partial", "refused")  # 그날 기록이 없으면 par
 
 
 def _ask(detail, question):
-    from watt_ai.core.cli import answer
+    from watt_ai.agent.cli import answer
 
     return answer("syn-alert-ref", f"[참고] {line(from_alert(detail, question))}\n{question}")
 

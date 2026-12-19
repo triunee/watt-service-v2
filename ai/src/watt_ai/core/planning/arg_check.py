@@ -8,7 +8,7 @@ registry가 이미 막는 것(없는 도구·인자 스키마·날짜 형식·�
     facility_unresolved    설비 인자를 펼칠 수 없는데 질문에 본부·전체·"N기" 범위가 있다(그 범위를 쓰라고 안내)
     rank_condition_partial 순위 호출의 조건 인자가 일부만 있다(순위로 날을 고른 뒤 다른 항목을 구하는 순서를 안내)
     condition_impossible·threshold_not_asked  모델이 지어낸 조건(`condition_check`)
-    metric_not_called      질문이 말한 지표를 어느 호출도 다루지 않는다. 순위 호출이 있으면 후속 단계(`followup`)가 맡으므로 보지 않는다
+    metric_not_called      질문이 말한 지표를 어느 호출도 다루지 않는다. 순위 호출이 있으면 후속 단계(`agent.followup`)가 맡으므로 보지 않는다
 
 계획이 `refuse`만이면 위 규칙 대신 `REFUSE_RULES`만 본다(DEC-20261101-02). `refuse`와 조회가 섞인 계획은 보지 않는다.
 
@@ -20,7 +20,7 @@ registry가 이미 막는 것(없는 도구·인자 스키마·날짜 형식·�
 
 지적은 `ToolError("bad_arguments")`로 내고, 흐름이 그 호출을 실행하지 않고 도구 오류처럼 재계획 재료로 넘긴다.
 **지적만으로 차단하지 않는다**: 힌트는 질문 일부만 읽으므로(상대 기간·별칭 누락) 틀릴 수 있다. 그래서 흐름은 재계획
-기회가 남은 LLM 계획에만 검증을 적용한다(`pipeline`). 공개 질문 문구에 맞춘 예외는 두지 않는다.
+기회가 남은 LLM 계획에만 검증을 적용한다(`agent.pipeline`). 공개 질문 문구에 맞춘 예외는 두지 않는다.
 """
 
 from __future__ import annotations

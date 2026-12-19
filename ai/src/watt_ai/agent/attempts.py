@@ -6,9 +6,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from .execution import ExecutedCall
-from .planning import Plan
-from .substitution import Replacement
+from ..core.execution import ExecutedCall
+from ..core.planning import Plan
+from ..core.substitution import Replacement
 
 
 @dataclass(frozen=True)

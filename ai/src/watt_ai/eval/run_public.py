@@ -17,7 +17,7 @@ from typing import Any
 from watt_contracts import load_schema, schema_path
 from watt_data.paths import provided_files, public_questions_path
 
-from ..core.config import ROLES, llm_settings
+from ..agent.config import ROLES, llm_settings
 from ..core.planning.rules import QueryPlanner
 from .leakage import audit_generation_sources
 from .run_item import ERROR_KEYS, ROOT, TERMINAL_STATUSES, TIME_LIMIT_S, error_item, run_child
@@ -27,7 +27,11 @@ GENERATOR_ID = "watt-grounded-v1"
 #    code_sha256이 하위 패키지까지 포함, 버전 해시는 실행 시작 시점 값
 REPORT_VERSION = 2
 # 코드 해시 대상: 채점 경로 소스
-CODE_ROOTS = (ROOT / "ai" / "src" / "watt_ai" / "core", ROOT / "data" / "src" / "watt_data" / "query")
+CODE_ROOTS = (
+    ROOT / "ai" / "src" / "watt_ai" / "core",
+    ROOT / "ai" / "src" / "watt_ai" / "agent",
+    ROOT / "data" / "src" / "watt_data" / "query",
+)
 
 
 def _sha256(path: Path) -> str:

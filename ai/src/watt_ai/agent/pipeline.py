@@ -39,16 +39,16 @@ from watt_data.query.common import ToolError, ToolResult
 from watt_data.query.frames import Frames
 from watt_data.query.judgement import FACILITIES, CallRecord, Judgement, judge
 
+from ..core.execution import ExecutedCall, Runner, execute, feedback
+from ..core.finalize import AnswerInvalid, build, passes, validate
+from ..core.planning import Plan, PlannedCall, Planner, ToolFeedback
+from ..core.substitution import drops_request, substitute
 from .attempts import Attempt, Trace
 from .block_reason import CONDITION_DROPPED, DROPPED_REQUEST, SCOPE_INCOMPLETE
 from .composer import Composer, apply_narration, narrate
-from .execution import ExecutedCall, Runner, execute, feedback
-from .finalize import AnswerInvalid, build, passes, validate
 from .followup import FollowUp, MissingMetrics, RuleFollow, follow_up
-from .planning import Plan, PlannedCall, Planner, ToolFeedback
-from .planning.llm import PlanUnavailable
+from .planner import PlanUnavailable
 from .stage_timing import StageClock
-from .substitution import drops_request, substitute
 
 MAX_PLANS = 2
 NOT_IMPLEMENTED = "not_implemented"

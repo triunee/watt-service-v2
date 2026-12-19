@@ -1,12 +1,12 @@
-"""LLM 계획기(`core.planning.llm`) — 가짜 클라이언트만 쓴다(LLM 없음). 질문은 합성 패러프레이즈다."""
+"""LLM 계획기(`agent.planner`) — 가짜 클라이언트만 쓴다(LLM 없음). 질문은 합성 패러프레이즈다."""
 
 from __future__ import annotations
 
 import pytest
 
-from watt_ai.core.llm import LLMError, RawCall, ToolCallReply
+from watt_ai.agent.llm import LLMError, RawCall, ToolCallReply
+from watt_ai.agent.planner import LLMPlanner, PlanUnavailable, replan_message, tool_parameters
 from watt_ai.core.planning import Planner, ToolFeedback
-from watt_ai.core.planning.llm import LLMPlanner, PlanUnavailable, replan_message, tool_parameters
 from watt_ai.core.planning.tool_defs import tool_definitions
 from watt_ai.core.prompts import RenderedPrompt
 

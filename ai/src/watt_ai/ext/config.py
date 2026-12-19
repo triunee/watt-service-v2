@@ -1,4 +1,4 @@
-"""확장 경로 LLM 설정. `EXT_LLM_*`를 읽는 유일한 곳이다(채점 경로 `core/config.py`의 `LLM_*`와 분리).
+"""확장 경로 LLM 설정. `EXT_LLM_*`를 읽는 유일한 곳이다(채점 경로 `agent/config.py`의 `LLM_*`와 분리).
 
     EXT_LLM_BASE_URL      OpenAI 호환 엔드포인트(…/v1). Ollama·vLLM(GPU)·furiosa-llm(RNGD) 공통
     EXT_LLM_MODEL         모델 이름(/v1/models id)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from watt_ai.core.stage_timing import StageClock
+from watt_ai.agent.stage_timing import StageClock
 
 
 def clock(*ticks):

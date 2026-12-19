@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from watt_ai.core.attempts import Attempt, Trace
-from watt_ai.core.block_reason import DROPPED_REQUEST, INTERNAL_ERROR, describe
+from watt_ai.agent.attempts import Attempt, Trace
+from watt_ai.agent.block_reason import DROPPED_REQUEST, INTERNAL_ERROR, describe
 from watt_ai.core.execution import ExecutedCall
 from watt_ai.core.planning import Plan, PlannedCall
 from watt_ai.core.substitution import Replacement

@@ -8,10 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from watt_ai.core import service
+from watt_ai.agent import service
+from watt_ai.agent.planner import PlanUnavailable
 from watt_ai.core.condition_gap import drops_condition, states_condition
 from watt_ai.core.planning import Plan, PlannedCall
-from watt_ai.core.planning.llm import PlanUnavailable
 from watt_ai.core.planning.rules_plan import RulesPlanner
 
 PERIOD = {"start_date": "2025-01", "end_date": "2025-01"}

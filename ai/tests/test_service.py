@@ -1,4 +1,4 @@
-"""채점 경로 조립(`core.service`): LLM 미설정 → 예비 경로, 실패 → 종료 코드 계약. 합성 CSV만 쓴다(LLM·제공 원본 없음)."""
+"""채점 경로 조립(`agent.service`): LLM 미설정 → 예비 경로, 실패 → 종료 코드 계약. 합성 CSV만 쓴다(LLM·제공 원본 없음)."""
 
 from __future__ import annotations
 
@@ -8,10 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from watt_ai.core import service
-from watt_ai.core.config import LLMSettings
+from watt_ai.agent import service
+from watt_ai.agent.config import LLMSettings
+from watt_ai.agent.planner import LLMPlanner
 from watt_ai.core.planning import Plan, PlannedCall
-from watt_ai.core.planning.llm import LLMPlanner
 from watt_contracts import schema_errors
 
 

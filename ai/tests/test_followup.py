@@ -1,4 +1,4 @@
-"""결과 기반 후속 단계(`core.followup`) — 합성 CSV와 고정 계획기(LLM 없음). DEC-20261031-01 결정 2~4."""
+"""결과 기반 후속 단계(`agent.followup`) — 합성 CSV와 고정 계획기(LLM 없음). DEC-20261031-01 결정 2~4."""
 
 from __future__ import annotations
 
@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from watt_ai.core.pipeline import run
+from watt_ai.agent.pipeline import run
+from watt_ai.agent.planner import follow_up_message
 from watt_ai.core.planning import Plan, PlannedCall, RankedCall, RankRow
-from watt_ai.core.planning.llm import follow_up_message
 from watt_contracts import schema_errors
 
 

@@ -11,8 +11,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from watt_ai.core.config import LLMSettings
-from watt_ai.core.llm import LLMError, OpenAIChatClient
+from watt_ai.agent.config import LLMSettings
+from watt_ai.agent.llm import LLMError, OpenAIChatClient
 
 TOOLS = [{"type": "function", "function": {"name": "get_x", "parameters": {"type": "object", "properties": {}}}}]
 MESSAGES = [{"role": "user", "content": "합성 질문"}]

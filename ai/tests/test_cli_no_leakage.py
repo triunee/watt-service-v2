@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from watt_ai.core import service
-from watt_ai.core.config import LLMSettings
+from watt_ai.agent import service
+from watt_ai.agent.config import LLMSettings
 from watt_data.paths import find_data_dir, public_questions_path
 
 pytestmark = pytest.mark.skipif(find_data_dir() is None, reason="제공 원본 없음(WATT_DATA_DIR)")
@@ -17,9 +17,9 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def _run_batch_module():
-    # 루트 run_batch.py 는 얇은 진입점이고 본체는 watt_ai.core.cli 다.
-    assert "watt_ai.core.cli" in (ROOT / "run_batch.py").read_text(encoding="utf-8")
-    return importlib.import_module("watt_ai.core.cli")
+    # 루트 run_batch.py 는 얇은 진입점이고 본체는 watt_ai.agent.cli 다.
+    assert "watt_ai.agent.cli" in (ROOT / "run_batch.py").read_text(encoding="utf-8")
+    return importlib.import_module("watt_ai.agent.cli")
 
 
 OFF = LLMSettings("", "", "", 0.0, 1.0, {})
@@ -35,7 +35,8 @@ def _synthetic_frames(tmp_path):
 
 
 def _production_source() -> str:
-    roots = [ROOT / "ai" / "src" / "watt_ai" / "core", ROOT / "data" / "src" / "watt_data" / "query"]
+    ai = ROOT / "ai" / "src" / "watt_ai"
+    roots = [ai / "core", ai / "agent", ROOT / "data" / "src" / "watt_data" / "query"]
     paths = sorted(ROOT.glob("run_*.py")) + sorted(path for root in roots for path in root.rglob("*.py"))
     return "\n".join(path.read_text(encoding="utf-8") for path in paths)
 

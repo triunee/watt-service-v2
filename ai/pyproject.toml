@@ -1,7 +1,7 @@
 [project]
 name = "watt-ai"
 version = "0.1.0"
-description = "WATT? AI 영역: 커널(core), 흐름 제어(agent, 예정), 확장(ext), 평가(eval)"
+description = "WATT? AI 영역: 커널(core), 흐름 제어(agent), 확장(ext), 평가(eval)"
 requires-python = ">=3.12"
 dependencies = ["watt-contracts", "watt-data"]
 

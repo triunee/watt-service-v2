@@ -1,4 +1,4 @@
-"""LLM 서술(`core.composer`)과 흐름 연결. 가짜 클라이언트·합성 CSV만 쓴다."""
+"""LLM 서술(`agent.composer`)과 흐름 연결. 가짜 클라이언트·합성 CSV만 쓴다."""
 
 from __future__ import annotations
 
@@ -9,12 +9,12 @@ from pathlib import Path
 
 import pytest
 
-from watt_ai.core.composer import LLMComposer, apply_narration, narrate
-from watt_ai.core.config import LLMSettings
-from watt_ai.core.llm import LLMError, ToolCallReply
-from watt_ai.core.pipeline import run
+from watt_ai.agent.composer import LLMComposer, apply_narration, narrate
+from watt_ai.agent.config import LLMSettings
+from watt_ai.agent.llm import LLMError, ToolCallReply
+from watt_ai.agent.pipeline import run
+from watt_ai.agent.service import composer_for
 from watt_ai.core.planning import Plan, PlannedCall
-from watt_ai.core.service import composer_for
 from watt_ai.core.summary import SummaryParts
 from watt_contracts import schema_errors
 

@@ -1,4 +1,4 @@
-"""개발용 core 실행(`ext.devcore.run`): `core.pipeline` 흐름 연결, 실패 기록, 리포트·비교. 합성 CSV와 가짜 클라이언트만 쓴다."""
+"""개발용 core 실행(`ext.devcore.run`): `agent.pipeline` 흐름 연결, 실패 기록, 리포트·비교. 합성 CSV와 가짜 클라이언트만 쓴다."""
 
 from __future__ import annotations
 

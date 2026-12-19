@@ -49,7 +49,7 @@ def validate_answer(
     context: TraceContext | None = None,
     expected_caveats: Collection[str] | None = None,
 ) -> dict[str, Any]:
-    """06 스키마 + 숫자 추적 + caveat 일관성. `context`·`expected_caveats`는 흐름(`pipeline`)이 요청 인자와 판정기 결과로 넘긴다.
+    """06 스키마 + 숫자 추적 + caveat 일관성. `context`·`expected_caveats`는 흐름(`agent.pipeline`)이 요청 인자와 판정기 결과로 넘긴다.
 
     context가 없으면 날짜·설비 번호는 이 답의 figures·evidence에서만 추적한다.
     """
