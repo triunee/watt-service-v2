@@ -36,7 +36,7 @@ class Scripted:
     def __init__(self, first, *follow):
         self.first, self.follow, self.ranked, self.feedbacks = first, list(follow), [], []
 
-    def plan(self, question, feedback=()):
+    def plan(self, question, feedback=(), previous=()):
         return Plan(tuple(self.first), "llm", "fake", "plan_test")
 
     def follow_up(self, question, ranked, feedback=()):
@@ -108,7 +108,7 @@ def test_follow_up_message_carries_rank_value_unrounded():
 
 def test_planner_without_follow_up_keeps_first_step_answer(frames):
     class Plain:
-        def plan(self, question, feedback=()):
+        def plan(self, question, feedback=(), previous=()):
             return Plan((RANK,), "llm", "fake", "plan_test")
 
     result = run("Q7", "합성 질문", Plain(), frames, missing=always_missing)

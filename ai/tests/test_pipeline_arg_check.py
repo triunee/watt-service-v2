@@ -34,7 +34,7 @@ class Scripted:
     def __init__(self, source, *plans):
         self.source, self.plans, self.feedbacks = source, list(plans), []
 
-    def plan(self, question, feedback=()):
+    def plan(self, question, feedback=(), previous=()):
         self.feedbacks.append(tuple(feedback))
         return Plan(tuple(self.plans[len(self.feedbacks) - 1]), self.source, "fake-model", "plan_vX")
 

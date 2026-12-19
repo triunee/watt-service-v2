@@ -43,3 +43,17 @@ def test_emptiness_is_judged_after_repair():
     assert not plan_node(state(), runtime(planner=FakePlanner([]), repair=fill)).get("fallback_reason")
     update = plan_node(state(), runtime(planner=FakePlanner([GOOD]), repair=clear))
     assert update["fallback_reason"] == "empty_plan"
+
+
+def test_replan_gets_the_executed_plan_that_feedback_points_into():
+    """재계획에는 앞 시도에서 실행한 계획(바로잡기 뒤)을 넘긴다. 오류 위치가 그 계획을 가리킨다."""
+    executed = llm_plan(BAD, GOOD)  # 바로잡기가 호출을 하나 더한 뒤 실행한 계획
+    planner, hint = FakePlanner([GOOD]), ToolFeedback(0, "get_generation", {"error": "bad_arguments"})
+    plan_node(state(plan=executed, feedback=(hint,)), runtime(planner=planner))
+    assert planner.previous == [(BAD, GOOD)]
+
+
+def test_first_plan_gets_no_previous_plan():
+    planner = FakePlanner([GOOD])
+    plan_node(state(), runtime(planner=planner))
+    assert planner.previous == [()]

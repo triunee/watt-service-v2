@@ -88,7 +88,7 @@ def to_planned(calls: Sequence[RawCall]) -> tuple[PlannedCall, ...]:
 
 
 class LLMPlanner:
-    """`Planner` 구현. 질문 하나 안에서 앞 계획을 기억한다(재계획 문장에 쓴다). 새 질문(피드백 없음)이면 비운다.
+    """`Planner` 구현. 앞 계획을 기억하지 않는다. 재계획 문장의 앞 계획은 흐름이 넘긴 `previous`(실행한 계획)다.
 
     `remaining`은 문항 데드라인까지 남은 초(없으면 None)를 돌려준다. 호출 제한 = min(`LLM_TIMEOUT_S`, 남은 시간).
     """
@@ -104,29 +104,28 @@ class LLMPlanner:
         self._client, self._prompt, self._tools = client, prompt, [dict(t) for t in tools]
         self._parameters = tool_parameters(self._tools)
         self._remaining = remaining
-        self._previous: tuple[PlannedCall, ...] = ()
 
     @property
     def prompt_version(self) -> str:
         return self._prompt.version
 
-    def messages(self, question: str, feedback: Sequence[ToolFeedback] = ()) -> list[dict[str, str]]:
+    def messages(
+        self, question: str, feedback: Sequence[ToolFeedback] = (), previous: Sequence[PlannedCall] = ()
+    ) -> list[dict[str, str]]:
         content = question
         if feedback:
-            content = f"{question}\n\n{replan_message(self._previous, feedback, self._parameters)}"
+            content = f"{question}\n\n{replan_message(previous, feedback, self._parameters)}"
         return [{"role": "system", "content": self._prompt.text}, {"role": "user", "content": content}]
 
-    def plan(self, question: str, feedback: Sequence[ToolFeedback] = ()) -> Plan:
-        if not feedback:
-            self._previous = ()
+    def plan(self, question: str, feedback: Sequence[ToolFeedback] = (), previous: Sequence[PlannedCall] = ()) -> Plan:
+        messages = self.messages(question, feedback, previous)
         try:
-            reply = self._client.complete(self.messages(question, feedback), self._tools, timeout_s=self._remaining())
+            reply = self._client.complete(messages, self._tools, timeout_s=self._remaining())
         except LLMError as error:
             raise PlanUnavailable(error.reason, str(error)) from error
         calls = to_planned(reply.calls)
         if not calls:
             raise PlanUnavailable("empty_plan", "LLM 응답에 도구 호출이 없다")
-        self._previous = calls
         return Plan(calls, "llm", reply.model or self._client.model, self._prompt.version)
 
     def follow_up(self, question: str, ranked: Sequence[RankedCall], feedback: Sequence[ToolFeedback] = ()) -> Plan:

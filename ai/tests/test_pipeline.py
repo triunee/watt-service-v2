@@ -33,7 +33,7 @@ class Scripted:
     def __init__(self, *plans: list[PlannedCall]) -> None:
         self.plans, self.feedbacks = list(plans), []
 
-    def plan(self, question, feedback=()):
+    def plan(self, question, feedback=(), previous=()):
         self.feedbacks.append(tuple(feedback))
         return Plan(tuple(self.plans[len(self.feedbacks) - 1]), "rules")
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Sequence
 
-from ..core.planning.base import FollowUpPlanner, Plan, Planner, RankedCall, ToolFeedback
+from ..core.planning.base import FollowUpPlanner, Plan, PlannedCall, Planner, RankedCall, ToolFeedback
 
 
 class TimedPlanner:
@@ -13,10 +13,10 @@ class TimedPlanner:
         self._inner, self._clock = inner, clock
         self._elapsed: float | None = None
 
-    def plan(self, question: str, feedback: Sequence[ToolFeedback] = ()) -> Plan:
+    def plan(self, question: str, feedback: Sequence[ToolFeedback] = (), previous: Sequence[PlannedCall] = ()) -> Plan:
         started = self._clock()
         try:
-            return self._inner.plan(question, feedback)
+            return self._inner.plan(question, feedback, previous)
         finally:
             self._elapsed = (self._elapsed or 0.0) + self._clock() - started
 

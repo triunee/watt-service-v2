@@ -183,7 +183,7 @@ class RulesPlanner:
     def from_frames(cls, frames: Frames) -> RulesPlanner:
         return cls(QueryPlanner.from_table(build_aliases(frames.master)))
 
-    def plan(self, question: str, feedback: Sequence[ToolFeedback] = ()) -> Plan:
+    def plan(self, question: str, feedback: Sequence[ToolFeedback] = (), previous: Sequence[PlannedCall] = ()) -> Plan:
         parsed = self._interpreter.plan(question)
         if parsed.metric == "smp" and _names_other_smp_kind(question):
             return Plan((), "rules")
