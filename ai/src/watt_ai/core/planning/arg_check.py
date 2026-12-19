@@ -7,6 +7,7 @@ registry가 이미 막는 것(없는 도구·인자 스키마·날짜 형식·�
     period_not_overlapping 질문에 날짜가 있는데 기간 호출이 하나도 그 기간과 겹치지 않는다
     facility_unresolved    설비 인자를 펼칠 수 없는데 질문에 본부·전체·"N기" 범위가 있다(그 범위를 쓰라고 안내)
     rank_condition_partial 순위 호출의 조건 인자가 일부만 있다(순위로 날을 고른 뒤 다른 항목을 구하는 순서를 안내)
+    condition_impossible·threshold_not_asked  모델이 지어낸 조건(`condition_check`)
     metric_not_called      질문이 말한 지표를 어느 호출도 다루지 않는다. 순위 호출이 있으면 후속 단계(`followup`)가 맡으므로 보지 않는다
 
 계획이 `refuse`만이면 위 규칙 대신 `REFUSE_RULES`만 본다(DEC-20261101-02). `refuse`와 조회가 섞인 계획은 보지 않는다.
@@ -53,6 +54,7 @@ from ..hints import (
 )
 from ..hints import parse_period as parse_question_period
 from .base import Plan, PlannedCall
+from .condition_check import condition_impossible, question_numbers, threshold_not_asked
 from .metric_cover import uncalled_metrics
 from .rules import GROUPINGS, METRICS, OPERATIONS
 from .rules_plan import METRIC_LABELS
@@ -86,6 +88,7 @@ class QuestionHints:
     monthly_words: bool = False  # 월별 묶음·추이·계절·최고/최저 달 어휘가 있다
     months: frozenset[int] = frozenset()  # 질문에 나온 달 번호
     metrics: tuple[str, ...] = ()  # 규칙 해석기 지표 어휘표(`METRICS`)로 읽은 데이터 지표
+    numbers: frozenset[float] = frozenset()  # 질문에 적힌 숫자(절댓값)
     out_of_scope: bool = False  # 범위 밖 어휘(`scope_vocab.out_of_scope`)가 있다
 
 
@@ -102,6 +105,7 @@ def read_hints(question: str, aliases: FacilityAliases) -> QuestionHints:
         bool(MONTHLY_WORDS.search(text)),
         month_numbers(text),
         tuple(name for name, pattern in METRICS if re.search(pattern, text, re.I)),
+        question_numbers(text),
         out_of_scope(text),
     )
 
@@ -228,6 +232,8 @@ RULES: tuple[Rule, ...] = (
     facility_not_covered,
     period_not_overlapping,
     rank_condition_partial,
+    condition_impossible,
+    threshold_not_asked,
     metric_not_called,
 )
 

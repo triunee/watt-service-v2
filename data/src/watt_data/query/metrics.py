@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import inf
 
 from watt_contracts import UNITS
 
@@ -86,6 +87,16 @@ SMP_KINDS = {
 }
 # 제공 데이터(01·03·04)에 음수가 없는 지표(`test_query_metrics_non_negative`가 원본으로 확인). 기온처럼 음수가 나오는 지표는 넣지 않는다
 NON_NEGATIVE_METRICS = ("발전량", "이용률", "추정정산액", "적설", "SMP")
+# 조건 지표가 가질 수 있는 값의 범위(`test_query_metrics_ranges`가 원본으로 확인). 기온은 정해진 끝이 없어 넣지 않는다
+CONDITION_RANGES: dict[str, tuple[float, float]] = {
+    "일사량": (0, inf),
+    "일조시간": (0, 24),
+    "강수량": (0, inf),
+    "평균습도": (0, 100),
+    "평균풍속": (0, inf),
+    "평균전운량": (0, 10),
+    "SMP": (0, inf),
+}
 AGGREGATIONS = ("sum", "mean", "max", "min")
 OPERATORS = (">=", ">", "<=", "<")
 ORDERS = ("top", "bottom")

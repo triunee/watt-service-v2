@@ -18,6 +18,7 @@
 - 최종 계획을 실행한 설비가 질문의 "N기" 설비를 다 덮지 못하면 일부 설비 합계를 답으로 내지 않고 차단한다(`scope_gap`).
 - 조립한 답이 검증(06 스키마·source_ref·요약 숫자 추적·caveat 일관성)을 못 넘으면 재계획 없이 차단한다.
 - 인자 검증(`check`)은 재계획 기회가 남은 LLM 계획에만 적용한다. 지적된 호출은 실행하지 않고 재계획에 넘긴다.
+  마지막 LLM 계획에는 `guard`(틀린 조건이 확실한 것만 본다)를 적용하고, 지적이 나오면 예비 경로로 간다.
 - 서술기(`composer`)가 있으면 템플릿 요약을 LLM이 다시 쓴다. 다시 쓴 답이 검증을 못 넘으면 템플릿으로 둔다(차단하지 않는다).
 - `validation`은 실측이다. `meta.retry_count`는 06 출력 스키마 재시도 수라 0이고, 계획 재시도 수는 `PipelineRun`에 남긴다(L4).
 - 처리 단계 시간(`stage_timing`: 도구·응답·검증)은 `Trace.timing`에 기록만 한다. 분기·답 JSON에는 쓰지 않는다.
@@ -103,6 +104,7 @@ def run(
     fallback: Planner | None = None,
     runner: Runner = registry.call,
     check: PlanCheck | None = None,
+    guard: PlanCheck | None = None,
     scope_gap: ScopeGap | None = None,
     missing: MissingMetrics | None = None,
     rule_follow: RuleFollow | None = None,
@@ -116,7 +118,7 @@ def run(
     runner = stages.timed(runner)
     try:
         attempts: list[Attempt] = []
-        reason = _plan_and_execute(question, planner, frames, runner, check, attempts, repair)
+        reason = _plan_and_execute(question, planner, frames, runner, (check, guard), attempts, repair)
         trace = Trace(tuple(attempts))
         records: list[CallRecord]
         step = FollowUp()
@@ -183,7 +185,7 @@ def _plan_and_execute(
     planner: Planner,
     frames: Frames,
     runner: Runner,
-    check: PlanCheck | None,
+    checks: tuple[PlanCheck | None, PlanCheck | None],
     attempts: list[Attempt],
     repair: PlanFix | None = None,
 ) -> str | None:
@@ -196,8 +198,8 @@ def _plan_and_execute(
             return unavailable.reason
         if not plan.calls:
             return "empty_plan"
-        can_replan = number < MAX_PLANS - 1
-        rejected = check(question, plan, frames) if check and plan.source == "llm" and can_replan else {}
+        check = checks[number == MAX_PLANS - 1]
+        rejected = check(question, plan, frames) if check and plan.source == "llm" else {}
         executed = execute(plan, frames, runner, rejected)
         attempts.append(Attempt(plan, executed, frozenset(rejected)))
         _stop_if_not_implemented(attempts)
