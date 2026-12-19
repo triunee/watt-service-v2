@@ -92,9 +92,9 @@ def _summary(data_dir, thinking: bool) -> None:
 @pytest.mark.parametrize("thinking", [False, True])
 def test_run_then_compare_end_to_end(endpoint, data_dir, monkeypatch, capsys, thinking):
     _summary(data_dir, thinking)
-    monkeypatch.setenv("EXT_LLM_BASE_URL", endpoint)
-    monkeypatch.setenv("EXT_LLM_MODEL", "fake")
-    monkeypatch.delenv("EXT_LLM_EXTRA_BODY", raising=False)
+    monkeypatch.setenv("LLM_BASE_URL", endpoint)
+    monkeypatch.setenv("LLM_MODEL", "fake")
+    monkeypatch.delenv("LLM_EXTRA_BODY", raising=False)
     runs = []
     for label in ("base", "lora"):
         out = data_dir / f"{label}.json"
@@ -141,9 +141,9 @@ def test_run_then_compare_end_to_end(endpoint, data_dir, monkeypatch, capsys, th
 def test_run_with_other_model_profile(endpoint, data_dir, monkeypatch):
     """모델 중립 평가 세트를 다른 모델 프로필로: 요청 kwargs·본문 파서가 프로필을 따르고 run JSON에 남는다."""
     _summary(data_dir, False)
-    monkeypatch.setenv("EXT_LLM_BASE_URL", endpoint)
-    monkeypatch.setenv("EXT_LLM_MODEL", "fake")
-    monkeypatch.delenv("EXT_LLM_EXTRA_BODY", raising=False)
+    monkeypatch.setenv("LLM_BASE_URL", endpoint)
+    monkeypatch.setenv("LLM_MODEL", "fake")
+    monkeypatch.delenv("LLM_EXTRA_BODY", raising=False)
     out = data_dir / "llama.json"
     assert main(["run", "--data", str(data_dir), "--label", "llama", "--profile", "llama31-8b", "--out", str(out)]) == 0
     result = json.loads(out.read_text(encoding="utf-8"))
@@ -154,9 +154,9 @@ def test_run_with_other_model_profile(endpoint, data_dir, monkeypatch):
 
 def test_rescore_relabel_and_examples_without_calling_the_model(endpoint, data_dir, monkeypatch, capsys):
     _summary(data_dir, False)
-    monkeypatch.setenv("EXT_LLM_BASE_URL", endpoint)
-    monkeypatch.setenv("EXT_LLM_MODEL", "fake")
-    monkeypatch.delenv("EXT_LLM_EXTRA_BODY", raising=False)
+    monkeypatch.setenv("LLM_BASE_URL", endpoint)
+    monkeypatch.setenv("LLM_MODEL", "fake")
+    monkeypatch.delenv("LLM_EXTRA_BODY", raising=False)
     original = data_dir / "base.json"
     assert main(["run", "--data", str(data_dir), "--label", "base", "--out", str(original)]) == 0
     requests = len(_Server.received)
@@ -214,9 +214,9 @@ def test_rescore_relabel_and_examples_without_calling_the_model(endpoint, data_d
 def test_eval_count_split_is_labelled_apart_from_the_default_eval(endpoint, data_dir, monkeypatch):
     """`--split eval_count`(개수 표현 평가 세트)는 dataset 이름·eval 버전 표기가 기본 평가와 구분된다."""
     _summary(data_dir, False)
-    monkeypatch.setenv("EXT_LLM_BASE_URL", endpoint)
-    monkeypatch.setenv("EXT_LLM_MODEL", "fake")
-    monkeypatch.delenv("EXT_LLM_EXTRA_BODY", raising=False)
+    monkeypatch.setenv("LLM_BASE_URL", endpoint)
+    monkeypatch.setenv("LLM_MODEL", "fake")
+    monkeypatch.delenv("LLM_EXTRA_BODY", raising=False)
     _write_eval(data_dir, [GEN_APR, REFUSE])
     (data_dir / "eval_count.jsonl").write_text((data_dir / "eval.jsonl").read_text(encoding="utf-8"), encoding="utf-8")
     _write_eval(data_dir, [GEN, REFUSE, GEN])  # eval.jsonl은 다른 내용

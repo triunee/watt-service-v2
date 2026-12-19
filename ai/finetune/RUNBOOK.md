@@ -9,7 +9,7 @@ Qwen3.5-9B LoRA 1차(RunPod → GGUF → 맥 Ollama)는 맨 아래 [Q35 절](#q3
 | 변수 | 뜻 |
 |---|---|
 | `WATT_DATA_DIR` | Pod에 올린 제공 데이터 폴더 |
-| `EXT_LLM_BASE_URL`·`EXT_LLM_MODEL` | 평가 대상 엔드포인트·모델(`watt_ai.ext.config`) |
+| `LLM_BASE_URL`·`LLM_MODEL` | 평가 대상 엔드포인트·모델(`watt_ai.agent.config`) |
 | `HF_TOKEN` | HF 쓰기 토큰(huggingface_hub가 자동으로 읽는다) |
 | `HF_REPO_ID` | 결과를 올릴 HF private 저장소(`<조직>/<이름>`) |
 | `RUN_ID` | 이번 실행 이름(아래 준비 단계에서 만든다) |
@@ -79,7 +79,7 @@ torch(cu132)와 torchvision(cu130)의 CUDA 표기가 다르지만 이 조합으�
 nohup /workspace/venv-serve/bin/vllm serve Qwen/Qwen3-8B --revision <커밋> --host 127.0.0.1 --port 8000 \
   --enable-auto-tool-choice --tool-call-parser hermes --reasoning-parser qwen3 > /workspace/logs/vllm_base.log 2>&1 &
 until curl -sf http://127.0.0.1:8000/v1/models > /dev/null; do sleep 10; done; echo ready   # 적재 3~5분, 실패하면 로그 끝을 본다
-export EXT_LLM_BASE_URL=http://127.0.0.1:8000/v1 EXT_LLM_MODEL=Qwen/Qwen3-8B EXT_LLM_TEMPERATURE=0
+export LLM_BASE_URL=http://127.0.0.1:8000/v1 LLM_MODEL=Qwen/Qwen3-8B LLM_TEMPERATURE=0
 uv run python -m watt_ai.eval.plan_accuracy run --dataset synthetic --data out/finetune --label base-bf16-gpu --limit 20 --out out/plan_accuracy/smoke.json
 uv run python -m watt_ai.eval.plan_accuracy run --dataset synthetic --data out/finetune --label base-bf16-gpu --out out/plan_accuracy/base_bf16_gpu_synthetic.json
 uv run python -m watt_ai.eval.plan_accuracy run --dataset public    --data out/finetune --label base-bf16-gpu --out out/plan_accuracy/base_bf16_gpu_public.json
@@ -169,7 +169,7 @@ echo $! > out/lora_e1/train.pid
 nohup /workspace/venv-serve/bin/vllm serve out/merged_e1 --host 127.0.0.1 --port 8000 --served-model-name lora-bf16 \
   --enable-auto-tool-choice --tool-call-parser hermes --reasoning-parser qwen3 > /workspace/logs/vllm_lora_bf16.log 2>&1 &
 until curl -sf http://127.0.0.1:8000/v1/models > /dev/null; do sleep 10; done
-export EXT_LLM_MODEL=lora-bf16
+export LLM_MODEL=lora-bf16
 uv run python -m watt_ai.eval.plan_accuracy run --dataset synthetic --data out/finetune --label lora-bf16-gpu --out out/plan_accuracy/lora_bf16_gpu_synthetic.json
 uv run python -m watt_ai.eval.plan_accuracy run --dataset public    --data out/finetune --label lora-bf16-gpu --out out/plan_accuracy/lora_bf16_gpu_public.json
 
@@ -178,7 +178,7 @@ pkill -f "vllm serve"; sleep 15
 VLLM_USE_DEEP_GEMM=0 nohup /workspace/venv-serve/bin/vllm serve out/merged_e1_fp8 --host 127.0.0.1 --port 8000 --served-model-name lora-fp8 \
   --enable-auto-tool-choice --tool-call-parser hermes --reasoning-parser qwen3 > /workspace/logs/vllm_lora_fp8.log 2>&1 &
 until curl -sf http://127.0.0.1:8000/v1/models > /dev/null; do sleep 10; done
-export EXT_LLM_MODEL=lora-fp8
+export LLM_MODEL=lora-fp8
 uv run python -m watt_ai.eval.plan_accuracy run --dataset synthetic --data out/finetune --label lora-fp8-gpu --out out/plan_accuracy/lora_fp8_gpu_synthetic.json
 uv run python -m watt_ai.eval.plan_accuracy run --dataset public    --data out/finetune --label lora-fp8-gpu --out out/plan_accuracy/lora_fp8_gpu_public.json
 ```
@@ -267,7 +267,7 @@ echo $! > out/lora_e2/train.pid
 베이스와 e1 모델도 e2 eval로 다시 평가한다. 공개 질문도 프롬프트에 같은 도구 목록이 들어가므로 다시 돈다.
 
 ```bash
-export EXT_LLM_BASE_URL=http://127.0.0.1:8000/v1 EXT_LLM_TEMPERATURE=0; unset EXT_LLM_EXTRA_BODY
+export LLM_BASE_URL=http://127.0.0.1:8000/v1 LLM_TEMPERATURE=0; unset LLM_EXTRA_BODY
 mkdir -p out/plan_accuracy/e2eval
 serve_eval() {   # $1 모델 폴더, $2 라벨: 띄우고 → smoke → 합성·공개 평가 → 내린다
   pkill -f "vllm serve"; sleep 15
@@ -275,7 +275,7 @@ serve_eval() {   # $1 모델 폴더, $2 라벨: 띄우고 → smoke → 합성·
   VLLM_USE_DEEP_GEMM=0 nohup /workspace/venv-serve/bin/vllm serve "$1" --host 127.0.0.1 --port 8000 --served-model-name "$2" \
     --enable-auto-tool-choice --tool-call-parser hermes --reasoning-parser qwen3 > "/workspace/logs/vllm_$2.log" 2>&1 &
   until curl -sf http://127.0.0.1:8000/v1/models > /dev/null; do sleep 10; done
-  export EXT_LLM_MODEL="$2"
+  export LLM_MODEL="$2"
   uv run python -m watt_ai.eval.plan_accuracy run --dataset synthetic --data out/finetune_e2 --label "$2" --limit 20 \
     --out "out/plan_accuracy/e2eval/$2_smoke.json" || return 1                          # parse_sources.content 0 확인
   for set in synthetic public; do
@@ -385,14 +385,14 @@ python3 -c "import json; p=json.load(open('out/lora_e3/preflight.json')); print(
 (합성·공개는 e2eval 결과를 그대로 쓴다: 문항·도구 목록 해시가 같다). `--split eval_count`는 `--data` 폴더의 `eval_count.jsonl`을 읽는다.
 
 ```bash
-export EXT_LLM_BASE_URL=http://127.0.0.1:8000/v1 EXT_LLM_TEMPERATURE=0; unset EXT_LLM_EXTRA_BODY
+export LLM_BASE_URL=http://127.0.0.1:8000/v1 LLM_TEMPERATURE=0; unset LLM_EXTRA_BODY
 mkdir -p out/plan_accuracy/e3eval
 serve_eval() {   # $1 모델 폴더, $2 라벨, $3… 평가 세트(synthetic public count)
   pkill -f "vllm serve"; sleep 15
   VLLM_USE_DEEP_GEMM=0 nohup /workspace/venv-serve/bin/vllm serve "$1" --host 127.0.0.1 --port 8000 --served-model-name "$2" \
     --enable-auto-tool-choice --tool-call-parser hermes --reasoning-parser qwen3 > "/workspace/logs/vllm_$2.log" 2>&1 &
   until curl -sf http://127.0.0.1:8000/v1/models > /dev/null; do sleep 10; done
-  export EXT_LLM_MODEL="$2"
+  export LLM_MODEL="$2"
   uv run python -m watt_ai.eval.plan_accuracy run --dataset synthetic --data out/finetune_e3 --label "$2" --limit 20 \
     --out "out/plan_accuracy/e3eval/$2_smoke.json" || return 1                          # parse_sources.content 0 확인
   for set in "${@:3}"; do
@@ -532,8 +532,8 @@ furiosa-llm serve $T/models/$RUN_ID/merged_e4_fp8 --fxb $T/art/merged_e4_fp8.fxb
   --default-chat-template-kwargs '{"enable_thinking": false}'
 # 평가 터미널: 서빙 모델 이름과 맞춘다(이전 라벨이 남아 있으면 요청이 전부 실패한다)
 source ~/p3a01/env.sh
-export EXT_LLM_BASE_URL=http://127.0.0.1:18005/v1 EXT_LLM_MODEL=lora-e4-fp8-rngd EXT_LLM_TEMPERATURE=0 REASONING_EFFORT=; unset EXT_LLM_EXTRA_BODY
-curl -s -m 10 "$EXT_LLM_BASE_URL/models" | head -c 300; echo                                # lora-e4-fp8-rngd가 보여야 한다
+export LLM_BASE_URL=http://127.0.0.1:18005/v1 LLM_MODEL=lora-e4-fp8-rngd LLM_TEMPERATURE=0 REASONING_EFFORT=; unset LLM_EXTRA_BODY
+curl -s -m 10 "$LLM_BASE_URL/models" | head -c 300; echo                                # lora-e4-fp8-rngd가 보여야 한다
 # 데이터는 서버에서 같은 커밋으로 만든다(위 e4 데이터 블록의 생성·해시 확인과 같은 명령, 제공 데이터는 $WATT_DATA_DIR)
 E=out/plan_accuracy/e4eval; mkdir -p $E
 uv run python -m watt_ai.eval.plan_accuracy run --dataset synthetic --data out/finetune_e4v2 --label smoke --limit 20 --out /tmp/smoke.json   # request_errors 0, parse_sources에 error 없음
@@ -612,8 +612,8 @@ furiosa-llm serve $T/models/<official_fp8|$RUN_ID/base_fp8|$RUN_ID/merged_e2_fp8
 ```bash
 # RNGD 서버에서 직접 평가: 같은 서버의 서빙 주소를 쓴다(SSH 터널 불필요)
 export WATT_DATA_DIR=<제공 데이터 폴더>
-export EXT_LLM_BASE_URL=http://127.0.0.1:<포트>/v1 EXT_LLM_MODEL=<라벨> EXT_LLM_TEMPERATURE=0 REASONING_EFFORT=   # REASONING_EFFORT는 비운다
-unset EXT_LLM_EXTRA_BODY
+export LLM_BASE_URL=http://127.0.0.1:<포트>/v1 LLM_MODEL=<라벨> LLM_TEMPERATURE=0 REASONING_EFFORT=   # REASONING_EFFORT는 비운다
+export LLM_EXTRA_BODY='{}'     # 비우면 llm-check가 Ollama용 기본값(reasoning_effort)을 보낸다
 make llm-check
 # smoke
 uv run python -m watt_ai.eval.plan_accuracy run --dataset synthetic --data out/finetune_e2 --label <라벨> --limit 20 --out out/plan_accuracy/e2eval/<라벨>_smoke.json
@@ -799,7 +799,7 @@ uv run python -m watt_ai.eval.plan_accuracy compare \
 
 ## 6. (확장) 비중국 모델 베이스 비교 — RunPod GPU BF16
 
-P3-A01 본 경로(Qwen3-8B)와 별개다. **베이스만** 평가해 품질표에 열을 더한다(학습·병합·양자화는 하지 않는다). 서버와 `EXT_LLM_MODEL`, 모델 프로필(`--profile`)만 바꾼다.
+P3-A01 본 경로(Qwen3-8B)와 별개다. **베이스만** 평가해 품질표에 열을 더한다(학습·병합·양자화는 하지 않는다). 서버와 `LLM_MODEL`, 모델 프로필(`--profile`)만 바꾼다.
 모델 프로필(`ai/finetune/models/<이름>.toml`)이 요청 `chat_template_kwargs`(thinking 키·`date_string` 등)와 본문 대체 파싱 형식을 정한다.
 프로필이 없는 모델(Mistral·EXAONE)은 `--profile`을 빼면 Qwen3 값(hermes 파싱, `enable_thinking`)으로 잰다. 프로필의 `unverified` 항목은 smoke 전에 확인한다.
 평가 세트는 모델 중립이다: 합성 홀드아웃은 `eval.jsonl`의 `messages`(system·user)와 `tools.json`을 OpenAI `tools`로 보내고, 채팅 템플릿은 서버가 모델 것으로 렌더링한다.
@@ -816,8 +816,8 @@ RNGD에서 이어 볼 후보는 **EXAONE 4.0 32B FP8**(furiosa-ai 사전 컴파�
 공통 순서(모델마다 서버를 띄우고 → smoke → 전체 → 서버를 내린다. 동시에 둘을 띄우지 않는다):
 
 ```bash
-export EXT_LLM_BASE_URL=http://127.0.0.1:8000/v1 EXT_LLM_TEMPERATURE=0
-unset EXT_LLM_EXTRA_BODY                                 # thinking 키는 클라이언트가 학습 데이터 값(false)으로 넣는다. 모르는 템플릿은 무시
+export LLM_BASE_URL=http://127.0.0.1:8000/v1 LLM_TEMPERATURE=0
+unset LLM_EXTRA_BODY                                 # thinking 키는 클라이언트가 학습 데이터 값(false)으로 넣는다. 모르는 템플릿은 무시
 run_eval() {  # $1 = 라벨, $2 = 파일 접두어, $3 = 모델 프로필(선택)
   local p=(); [ -n "$3" ] && p=(--profile "$3")
   uv run python -m watt_ai.eval.plan_accuracy run --dataset synthetic --data out/finetune_e2 --label "$1" "${p[@]}" --limit 20 --out "out/plan_accuracy/e2eval/$2_smoke.json" &&
@@ -834,7 +834,7 @@ smoke 결과를 보고 전체 평가로 넘어갈지 정한다. 위 함수는 sm
 vllm serve meta-llama/Llama-3.1-8B-Instruct --revision <커밋> --host 127.0.0.1 --port 8000 \
   --served-model-name llama31-8b --max-model-len 16384 \
   --enable-auto-tool-choice --tool-call-parser llama3_json &
-export EXT_LLM_MODEL=llama31-8b
+export LLM_MODEL=llama31-8b
 run_eval llama31-8b-bf16-gpu llama31_8b_bf16_gpu llama31-8b
 ```
 
@@ -849,7 +849,7 @@ vllm serve mistralai/Mistral-Nemo-Instruct-2407 --revision <커밋> --host 127.0
   --served-model-name mistral-nemo-12b --max-model-len 16384 \
   --tokenizer-mode mistral --config-format mistral --load-format mistral \
   --enable-auto-tool-choice --tool-call-parser mistral &
-export EXT_LLM_MODEL=mistral-nemo-12b
+export LLM_MODEL=mistral-nemo-12b
 run_eval mistral-nemo-12b-bf16-gpu mistral_nemo_12b_bf16_gpu
 ```
 
@@ -862,7 +862,7 @@ run_eval mistral-nemo-12b-bf16-gpu mistral_nemo_12b_bf16_gpu
 vllm serve LGAI-EXAONE/EXAONE-4.0-32B --revision <커밋> --host 127.0.0.1 --port 8000 \
   --served-model-name exaone4-32b --max-model-len 16384 --gpu-memory-utilization 0.92 \
   --enable-auto-tool-choice --tool-call-parser hermes --reasoning-parser deepseek_r1 &
-export EXT_LLM_MODEL=exaone4-32b
+export LLM_MODEL=exaone4-32b
 run_eval exaone4-32b-bf16-gpu exaone4_32b_bf16_gpu
 ```
 
@@ -1168,14 +1168,14 @@ done; done
 ollama list | grep watt-qwen3.5-     # 공용 태그 qwen3.5:9b·qwen3.5:9b-q4_K_M은 건드리지 않는다(다른 프로젝트가 쓴다)
 ```
 
-- 렌더러·파서: `RENDERER qwen3.5`·`PARSER qwen3.5`(학습 형식과 같다, Q35-1). thinking은 요청에서 끈다: `EXT_LLM_EXTRA_BODY='{"reasoning_effort": "none"}'`.
+- 렌더러·파서: `RENDERER qwen3.5`·`PARSER qwen3.5`(학습 형식과 같다, Q35-1). thinking은 요청에서 끈다: `LLM_EXTRA_BODY='{"reasoning_effort": "none"}'`.
 - `presence_penalty 0`: 공식 태그 기본값 1.5와 다르다. 도구 호출은 `</parameter>` 같은 토큰을 되풀이하기 때문이다. LoRA·원본 태그는 같은 값을 쓴다.
 - 평가: `baseline-20261217`과 같은 명령으로 모델만 바꾼다. 원본 태그(`watt-qwen3.5-orig`)를 먼저 돌려, 공식 GGUF 태그(evalB 59.9%)와 비슷한지로 변환 경로를 확인한다.
   lenient 파싱이 XML식 호출을 읽도록 `--profile qwen3.5-9b-ollama`를 준다(이전 기준선 run은 `qwen3-8b` 프로필이라 lenient가 hermes 형식만 읽었다).
 
 ```bash
-export EXT_LLM_BASE_URL=http://localhost:11434/v1 EXT_LLM_TEMPERATURE=0 EXT_LLM_EXTRA_BODY='{"reasoning_effort": "none"}'
-EXT_LLM_MODEL=watt-qwen3.5-orig:9b-q4km-ctx8192 uv run python -m watt_ai.eval.plan_accuracy run --dataset synthetic \
+export LLM_BASE_URL=http://localhost:11434/v1 LLM_TEMPERATURE=0 LLM_EXTRA_BODY='{"reasoning_effort": "none"}'
+LLM_MODEL=watt-qwen3.5-orig:9b-q4km-ctx8192 uv run python -m watt_ai.eval.plan_accuracy run --dataset synthetic \
   --data out/finetune_e4v2_evalB --profile qwen3.5-9b-ollama --label q35-orig-q4km-evalB --limit 20 --out out/q35/orig-q4km-evalB-smoke.json
 # 접속·파서 확인(parse_sources.content가 0이어야 서버 파서가 호출을 읽은 것) 뒤 --limit을 빼고 전체, LoRA 태그도 같은 방식
 ```

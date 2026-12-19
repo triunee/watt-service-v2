@@ -1,4 +1,4 @@
-"""도구 계획 정확도 평가(파인튜닝 전후·모델 비교). 확장 경로 엔드포인트(`EXT_LLM_*`)로 부르고 채점 경로와 무관하다.
+"""도구 계획 정확도 평가(파인튜닝 전후·모델 비교). 모델은 `LLM_*` 환경변수로 고르고, 답을 만드는 흐름은 지나지 않는다.
 
     python -m watt_ai.eval.plan_accuracy run --dataset synthetic --data out/finetune --label <이름> --out <run.json>
     python -m watt_ai.eval.plan_accuracy run --dataset public --data out/finetune --label <이름> --out <run.json>

@@ -9,7 +9,7 @@
 - `watt_ai.core` = **커널**: 도구 실행, 인자 검사, 답 조립, caveat 판정, 06 검증. 순수 계산·검증이라 LangChain·LangGraph·DB·웹 서버를 import 하지 않는다.
 - `watt_ai.agent` = **흐름 제어와 LLM 호출**: 계획 → 실행 → 재계획 → 예비 경로 → 판정 → 조립 → 검증의 순서, 환경변수, 시각, 로그. 커널이 아니라서 LangChain·LangGraph를 쓸 수 있다. 부르는 방향은 `agent → core`뿐이다.
 - **나누는 기준:** LLM·환경변수·시계·파일을 쓰거나 "다음에 무엇을 할지" 정하면 `agent`, 입력만으로 결과가 정해지면 `core`.
-- 코어 재구성 중이다. 흐름은 LangGraph 그래프로, LLM 호출은 `ChatOpenAI`로 바꿨다. 설정 통합과 상세 설명(`detail_answer`) 작성은 남아 있다.
+- 코어 재구성 중이다. 흐름은 LangGraph 그래프로, LLM 호출은 `ChatOpenAI`로, 설정은 `LLM_*` 하나로 바꿨다. 상세 설명(`detail_answer`) 작성은 남아 있다.
 - 근거: `docs/decisions/DEC-20261218-01`. `infra/checks/architecture.toml`의 `[kernel]`·`[forbidden_literals]`가 검사한다.
 
 | 위치 | 커널 | 내용 |
@@ -19,8 +19,8 @@
 | `src/watt_ai/core/planning/rules.py` | O | 규칙 기반 해석기(이전 `planner.py`). **P1부터 예비 경로**(LLM이 유효한 도구 계획을 못 낼 때만). 지원 기간은 `watt_data.query.selection`의 `SUPPORTED_START/END`를 쓴다 (DEC-20261027-03) |
 | `src/watt_ai/core/hints.py` | O | 결정론적 헬퍼: 설비 별칭 → 설비 ID, 질문 속 기간 표현 → 시작·끝 날짜. 규칙 해석기와 LLM 힌트·인자 검증이 같이 쓴다 |
 | `src/watt_ai/core/answers.py` | O | 계산 결과 → 06 스키마 답. 스키마·수치 추적·caveat 적용 검증 |
-| `src/watt_ai/agent/config.py` | X | 환경변수(LLM_*)를 읽는 유일한 곳 |
-| `src/watt_ai/ext/` | X | 확장(시연 앱용 계획기 `devcore`, 미세조정 데이터 `finetune`). core에서 import 금지 |
+| `src/watt_ai/agent/config.py` | X | 환경변수(`LLM_*`)를 읽는 유일한 곳. 시연 앱과 평가 도구도 이 설정을 쓴다 |
+| `src/watt_ai/ext/` | X | 확장(미세조정 데이터 `finetune`). core에서 import 금지 |
 | `src/watt_ai/eval/` | X | 공개 20건 일괄 실행·누출 검사. core에서 import 금지 |
 | `serving/embed/` | X | 임베딩 서버(KURE-v1, compose `work` profile). 문서 RAG를 하지 않아 지금 쓰는 기능이 없다 |
 
@@ -117,7 +117,7 @@ watt_ai/core/
 **도구 연결·질의 해석 변경**
 1. 필요한 계산이 `watt_data.query`에 없으면 data 담당에게 요청한다(ai에서 직접 계산하지 않는다).
 2. 도구 정의(이름·인자 스키마·설명)와 질의 → 도구 계획을 `core/`에 둔다. 복합 질의는 도구를 여러 번 부르고 figures·evidence를 합친다.
-3. LLM은 `config.llm_settings().model_for("tool"|"composer"|"verifier")`로만 고른다. 프롬프트 파일은 `core/prompts/<이름>_v<번호>.md`, 바꾸면 버전을 올린다.
+3. 모델은 `LLM_MODEL` 하나로 고른다(`config.llm_settings()`). 프롬프트 파일은 `core/prompts/<이름>_v<번호>.md`, 바꾸면 버전을 올린다.
 4. 합성 패러프레이즈 테스트(공개 질문 원문 금지)를 추가하고 `make check`.
 5. `/run-public`으로 공개 20건 분포·오류·응답시간을 PR에 적는다. 커널·흐름 제어 PR은 `rule-auditor`로 불변 규칙 점검, 수치가 바뀌었으면 `data-verifier`로 재계산 대조.
 

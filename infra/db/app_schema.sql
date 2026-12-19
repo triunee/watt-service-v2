@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS app.qa_history (
   answer_schema  text        NOT NULL,     -- watt_contracts.SCHEMA_VERSION
   model          text,                     -- 답의 meta.model(실제로 쓴 모델, 규칙 기반이면 none)
   prompt_version text,                     -- 답의 meta.prompt_version
-  ext_llm_model  text,                     -- api에 설정된 확장 모델(EXT_LLM_MODEL)
+  ext_llm_model  text,                     -- api에 설정된 모델(LLM_MODEL). 이름은 예전 설정 EXT_LLM_MODEL에서 왔다
   tool_calls     jsonb,                    -- 도구 호출 기록. AgentPort가 넘기면 채운다(X06 뒤)
   validation     jsonb,                    -- 답의 validation
   elapsed_ms     integer     NOT NULL,     -- api에서 잰 끝에서 끝까지 시간

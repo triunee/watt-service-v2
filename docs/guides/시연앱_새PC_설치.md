@@ -18,7 +18,6 @@
 | 질의 모델 | Ollama. 도구 계획 `watt-mistral-lora:12b-q4km-ctx8192` + 답 요약 서술 `watt-gemma4-e2b-g20`(GPU 20층), 계획기 `rule` | 1절 모델 만들기, 2절 `.env` |
 
 - 채점용(`run_batch.py`)은 같은 도구 계획 모델에 서술 없이 템플릿이다. 그쪽은 README를 따른다
-- 계획기 `llm`(9절)은 선택이다. 11/04 공용 시연 서버는 `rule`
 
 ## 1. 준비
 
@@ -77,8 +76,8 @@ vals = {**pw,
         "WATT_SESSION_SECRET": secrets.token_hex(32),
         "WATT_AUTH_MODE": "session",
         "WATT_REPLAY_MODE": "off",
-        "EXT_LLM_MODEL": "watt-mistral-lora:12b-q4km-ctx8192",
-        "EXT_LLM_COMPOSER_MODEL": "watt-gemma4-e2b-g20",
+        "LLM_MODEL": "watt-mistral-lora:12b-q4km-ctx8192",
+        "LLM_COMPOSER_MODEL": "watt-gemma4-e2b-g20",
         "WATT_REPLAY_DATABASE_URL":
             f"postgresql://watt_replay:{pw['WATT_REPLAY_DB_PASSWORD']}@localhost:{port}/{db}"}
 for k, v in vals.items():
@@ -203,7 +202,7 @@ make up
 make ext-check
 ```
 
-- `status: ok`, `auth_mode: session`, `db`·`users` ok. `ext_llm`은 `model: watt-mistral-lora:12b-q4km-ctx8192`이고 컨테이너에서 Ollama에 닿으면 ok(1절 Linux 주의)
+- `status: ok`, `auth_mode: session`, `db`·`users` ok. `llm`은 `model: watt-mistral-lora:12b-q4km-ctx8192`이고 컨테이너에서 Ollama에 닿으면 ok(1절 Linux 주의)
 - 서술 모델이 api에 들어갔는지: `docker compose --profile app exec api printenv LLM_COMPOSER_MODEL` → `watt-gemma4-e2b-g20`
 - api가 안 뜨고 `WATT_SESSION_SECRET이 비었거나 짧습니다`면 2절이 빠진 것
 
@@ -257,22 +256,21 @@ make report-backfill
 4. 운영보고서 → 자동 주간 4건 → 하나 열기 → PDF 내려받기
 5. 운영보고서 → 월간 `2025-09` 만들기 → PDF(A4 4쪽)
 
-## 9. (선택) 시연 당일처럼 LLM 계획기 쓰기
+## 9. (선택) 모델이나 서버 바꾸기
 
-질의 화면이 규칙 대신 LLM으로 도구를 계획하게 한다. OpenAI 호환 서버(Ollama·vLLM 등)가 있어야 한다. `.env`에서:
+OpenAI 호환 서버(Ollama·vLLM·RNGD)면 `.env`만 바꾼다.
 
 | 줄 | 값 |
 |---|---|
-| `WATT_AGENT_PLANNER` | `llm` |
-| `EXT_LLM_BASE_URL` | 모델 서버 주소 + `/v1`(컨테이너에서 본 주소. 같은 PC의 Ollama면 비워 둔다) |
-| `EXT_LLM_MODEL` | 서버의 모델 이름 |
-| `EXT_PLAN_PROMPT_VERSION` | 모델이 학습한 프롬프트 판(기본 `plan_v2`) |
+| `LLM_BASE_URL` | 모델 서버 주소 + `/v1`(컨테이너에서 본 주소. 같은 PC의 Ollama면 비워 둔다) |
+| `LLM_MODEL` | 서버의 모델 이름. 계획 프롬프트 `plan_v2`로 학습했거나 파인튜닝하지 않은 모델 |
+| `LLM_EXTRA_BODY` | 서버별 요청 옵션. 비우면 Ollama용 기본값(thinking 끔), `reasoning_effort`를 모르는 서버면 `{}` |
 
 ```bash
 docker compose --profile app up -d api
 ```
 
-- 서버에 닿지 않으면 질문마다 제한 시간(기본 50초)을 기다린 뒤 규칙으로 답한다. 되돌리려면 `WATT_AGENT_PLANNER=` 비우고 같은 명령
+- 질문마다 LLM이 먼저 도구를 계획한다. 서버에 닿지 않거나 제한 시간(`LLM_TIMEOUT_S`, 기본 60초)을 넘기면 규칙 해석기로 답한다
 
 ## 10. 문제가 생기면
 
@@ -282,8 +280,8 @@ docker compose --profile app up -d api
 | `db-grants`·`smoke`가 `replay 스키마가 있다` | 리플레이를 켠 DB인데 `.env`가 `off` | `.env` `WATT_REPLAY_MODE=on` |
 | `db-replay-init`이 `on 일 때만 실행` | 5절 첫 명령을 건너뜀 | 5절 처음부터 |
 | `/api/status` 503 `replay_unavailable` | 5절 `reset` 전에 api가 떴거나 reset 실패 | 5절 `reset` → `docker compose --profile app up -d api` |
-| `ext_llm` 실패 | Ollama가 안 떴거나 모델이 없거나 컨테이너에서 못 닿음 | `ollama list`에 두 모델(1절 모델 만들기), Linux는 1절 `OLLAMA_HOST` |
-| 답이 늘 템플릿 문장, 모델 칸에 `+watt-gemma4-e2b-g20` 없음 | `.env`에 `EXT_LLM_COMPOSER_MODEL`이 비었거나 api를 다시 안 띄움 | 2절 확인 → `docker compose --profile app up -d api`. 모델 칸에 붙었는데 템플릿이면 서술이 검사에서 걸린 정상 동작 |
+| `llm` 실패 | Ollama가 안 떴거나 모델이 없거나 컨테이너에서 못 닿음 | `ollama list`에 두 모델(1절 모델 만들기), Linux는 1절 `OLLAMA_HOST` |
+| 답이 늘 템플릿 문장, 모델 칸에 `+watt-gemma4-e2b-g20` 없음 | `.env`에 `LLM_COMPOSER_MODEL`이 비었거나 api를 다시 안 띄움 | 2절 확인 → `docker compose --profile app up -d api`. 모델 칸에 붙었는데 템플릿이면 서술이 검사에서 걸린 정상 동작 |
 | 질문마다 10초 넘게 더 걸림 | 두 모델이 함께 못 올라가 번갈아 적재 | `ollama ps`, [확장용 모델 올리기](확장용_모델_올리기.md) 9절 |
 | 포트 사용 중 | 다른 DB·서비스가 5432·8000·8080을 씀 | `.env`의 `POSTGRES_PORT`·`API_PORT`·`WEB_PORT`(DB 포트는 2절 명령 전에) |
 | `make up`이 MinIO 이미지를 못 받음 | 고정한 digest를 Chainguard가 더 내려주지 않음(무료판은 latest만 유지) | 인프라에 보관본(`docker save` tar) 요청 → `docker load -i …` 뒤 다시 |

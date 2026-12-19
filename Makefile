@@ -42,7 +42,7 @@ help:
 	@echo "make storage-init MinIO 버킷(docs·reports·raw) 생성·버전 관리"
 	@echo "make embed-up     임베딩 서비스 기동 · make embed-check 확인"
 	@echo "make llm-check    컨테이너에서 도커 밖 Ollama 연결 확인"
-	@echo "make ext-check    api 의 DB·확장 LLM 연결 점검 (/api/health/deps, make up 뒤)"
+	@echo "make ext-check    api 의 DB·LLM 연결 점검 (/api/health/deps, make up 뒤)"
 	@echo "make report-backfill 운영보고서 자동 생성(주간, api 컨테이너 안). ARGS=--dry-run 이면 만들 주만 보여 줌"
 
 sync:
@@ -184,12 +184,11 @@ report-backfill:
 
 # ── 개발 서버 ────────────────────────────────────────────────────────────────
 .PHONY: api web openapi
-# 호스트 개발 서버도 compose api 와 같이 확장 값(EXT_LLM_*)을 LLM_* 로 넘긴다. 잠정 기본값은 x-ext-llm-env 와 같게 둔다
+# LLM 기본값은 주소만 빼고 compose 의 x-llm-env 와 같게 둔다. .env 는 읽지 않으니 바꿀 값은 셸에서 준다
+LLM_NO_THINKING = {"reasoning_effort": "none"}
 api:
-	EXT_LLM_BASE_URL=$${EXT_LLM_BASE_URL:-http://localhost:11434/v1} EXT_LLM_MODEL=$${EXT_LLM_MODEL:-qwen3.5:9b}; \
-	LLM_BASE_URL=$$EXT_LLM_BASE_URL LLM_MODEL=$$EXT_LLM_MODEL LLM_API_KEY=$${EXT_LLM_API_KEY:-ollama} \
-	LLM_COMPOSER_MODEL=$${EXT_LLM_COMPOSER_MODEL:-} \
-	EXT_LLM_BASE_URL=$$EXT_LLM_BASE_URL EXT_LLM_MODEL=$$EXT_LLM_MODEL \
+	LLM_BASE_URL=$${LLM_BASE_URL:-http://localhost:11434/v1} LLM_MODEL=$${LLM_MODEL:-qwen3.5:9b} \
+	LLM_EXTRA_BODY='$(or $(LLM_EXTRA_BODY),$(LLM_NO_THINKING))' \
 	$(UV) run --package watt-be uvicorn watt_be.app:app --reload
 
 web:

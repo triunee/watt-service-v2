@@ -33,7 +33,7 @@ PROMPT_VERSION = CURRENT_PLAN  # 채점 경로 기본 판
 @pytest.fixture(scope="module")
 def planner():
     prompt = plan_prompt(ROWS, (date(2023, 11, 1), date(2026, 8, 31)), PROMPT_VERSION)
-    return LLMPlanner(OpenAIChatClient(SETTINGS, role="tool"), prompt, tool_definitions())
+    return LLMPlanner(OpenAIChatClient(SETTINGS), prompt, tool_definitions())
 
 
 def _facilities(plan) -> set[str]:

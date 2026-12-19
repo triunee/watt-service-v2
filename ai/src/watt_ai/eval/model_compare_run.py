@@ -26,8 +26,8 @@ from typing import Any
 
 from .run_item import ROOT
 
-# 비교 조건: 역할별 모델·서술 모델은 비우고 LLM_MODEL만 바꾼다(DEC-20261102-02 최종 비교 구성)
-BLANK_ROLE_VARS = ("LLM_TOOL_MODEL", "LLM_COMPOSER_MODEL", "LLM_VERIFIER_MODEL")
+# 비교 조건: 요약을 다듬는 모델은 비우고 LLM_MODEL만 바꾼다(DEC-20261102-02 최종 비교 구성)
+BLANK_VARS = ("LLM_COMPOSER_MODEL",)
 OLLAMA_SERVER_VARS = ("OLLAMA_FLASH_ATTENTION", "OLLAMA_KV_CACHE_TYPE", "OLLAMA_NUM_PARALLEL")
 PS_INTERVAL_S = 5.0
 
@@ -72,7 +72,7 @@ def _poll_ps(stop: threading.Event, rows: list[dict[str, Any]]) -> None:
 
 def _run_env(tag: str) -> dict[str, str]:
     env = dict(os.environ, LLM_MODEL=tag, LLM_TEMPERATURE="0")
-    env.update({name: "" for name in BLANK_ROLE_VARS})
+    env.update({name: "" for name in BLANK_VARS})
     return env
 
 

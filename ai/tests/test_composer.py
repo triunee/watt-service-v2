@@ -163,7 +163,7 @@ def test_pipeline_keeps_template_when_composer_fails(frames):
 
 
 def _settings(composer: str) -> LLMSettings:
-    return LLMSettings("http://llm", "base", "", 0.0, 60.0, {"tool": "", "composer": composer, "verifier": ""})
+    return LLMSettings("http://llm", "base", composer_model=composer)
 
 
 def test_composer_only_when_composer_model_is_set():

@@ -1256,7 +1256,7 @@
                 "type": "null"
               }
             ],
-            "description": "api에 설정된 확장 모델",
+            "description": "api에 설정된 모델(LLM_MODEL)",
             "title": "Ext Llm Model"
           },
           "id": {
@@ -1372,7 +1372,7 @@
                 "type": "null"
               }
             ],
-            "description": "api에 설정된 확장 모델",
+            "description": "api에 설정된 모델(LLM_MODEL)",
             "title": "Ext Llm Model"
           },
           "id": {
@@ -5603,7 +5603,7 @@
             "description": "Successful Response"
           }
         },
-        "summary": "DB·확장 LLM 연결 점검(시연 전 확인용)",
+        "summary": "DB·LLM 연결 점검(시연 전 확인용)",
         "tags": [
           "system"
         ]

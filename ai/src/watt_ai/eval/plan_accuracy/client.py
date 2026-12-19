@@ -11,14 +11,16 @@ import json
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, Protocol
 
-from watt_ai.ext.config import ExtLLMSettings
+from watt_ai.agent.config import LLMSettings
 from watt_ai.ext.finetune.callformat import CALL_FORMATS, CallFormat
 from watt_ai.ext.finetune.profile import ModelProfile, load_profile
 
 from .types import PlannedCall, Prediction
+
+EVAL_TIMEOUT_S = 120  # `LLM_TIMEOUT_S`가 비었을 때. 첫 문항은 모델을 메모리에 올리는 시간까지 걸린다
 
 
 class PlanClient(Protocol):
@@ -63,27 +65,27 @@ def parse_message(
 
 
 def merge_chat_template_kwargs(
-    extra_body: dict[str, Any], *, thinking: bool, profile: ModelProfile | None = None
+    extra_body: Mapping[str, Any], *, thinking: bool, profile: ModelProfile | None = None
 ) -> dict[str, Any]:
     """요청마다 보낼 chat_template_kwargs. 프로필 값(thinking 키는 학습 데이터 summary.json render.thinking)으로 고정한다.
 
-    EXT_LLM_EXTRA_BODY의 chat_template_kwargs 다른 키는 살리고, 프로필 값과 다르면 멈춘다
+    LLM_EXTRA_BODY의 chat_template_kwargs 다른 키는 살리고, 프로필 값과 다르면 멈춘다
     (학습과 다른 thinking·템플릿 설정으로 잰 결과가 조용히 섞이지 않게).
     """
     fixed = (profile or load_profile()).chat_template_kwargs(thinking=thinking)
     extra = extra_body.get("chat_template_kwargs") or {}
     if not isinstance(extra, dict):
-        raise ValueError("EXT_LLM_EXTRA_BODY의 chat_template_kwargs는 객체여야 한다")
+        raise ValueError("LLM_EXTRA_BODY의 chat_template_kwargs는 객체여야 한다")
     for key, value in fixed.items():
         if key in extra and extra[key] != value and not (isinstance(value, bool) and bool(extra[key]) == value):
-            raise ValueError(f"EXT_LLM_EXTRA_BODY의 {key}={extra[key]}가 학습 데이터 값 {value}와 다르다")
+            raise ValueError(f"LLM_EXTRA_BODY의 {key}={extra[key]}가 학습 데이터 값 {value}와 다르다")
     return {**extra, **fixed}
 
 
 class OpenAIToolClient:
-    def __init__(self, settings: ExtLLMSettings, *, thinking: bool, profile: ModelProfile | None = None) -> None:
+    def __init__(self, settings: LLMSettings, *, thinking: bool, profile: ModelProfile | None = None) -> None:
         if not settings.enabled:
-            raise ValueError("EXT_LLM_BASE_URL·EXT_LLM_MODEL이 비어 있다")
+            raise ValueError("LLM_BASE_URL·LLM_MODEL이 비어 있다")
         self._settings = settings
         self.profile = profile or load_profile()
         self._call_format = CALL_FORMATS[self.profile.render.call_format]

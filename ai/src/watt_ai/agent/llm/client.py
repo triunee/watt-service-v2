@@ -1,7 +1,6 @@
 """OpenAI 호환 `/chat/completions` 도구 호출 클라이언트(`ChatOpenAI`). Ollama·vLLM·furiosa-llm(RNGD)을 같은 코드로 부른다.
 
 접속정보(주소·모델·키·temperature·시간 제한)와 서버별 요청 옵션(`extra_body`)은 `config.llm_settings()`에서만 받는다(과제 규칙 6).
-모델은 역할로 고른다: `OpenAIChatClient(settings, role="tool")` → `settings.model_for("tool")`.
 
 실패는 예외 하나(`LLMError`)로 내고 `reason`으로 구별한다. 호출하는 쪽(계획기)은 이 값을
 DEC-20261027-03 "예비 경로 발동 조건"의 `fallback_reason`으로 그대로 쓴다.
@@ -36,7 +35,6 @@ from ..config import LLMSettings
 from .reply import MalformedReply, ToolCallReply, parse_message
 
 FailureReason = Literal["connection", "timeout", "bad_response"]
-Role = Literal["tool", "composer", "verifier"]
 
 _ERROR_BODY_CHARS = 200  # HTTP 오류 본문은 앞부분만 남긴다(로그 크기)
 _NO_KEY = "unused"  # 키를 쓰지 않는 서버에 보내는 자리 채움. 비우면 `OPENAI_API_KEY`를 읽는다
@@ -72,7 +70,6 @@ class ChatClient(Protocol):
 @dataclass(frozen=True)
 class OpenAIChatClient:
     settings: LLMSettings
-    role: Role = "tool"
 
     def __post_init__(self) -> None:
         if not self.settings.enabled:
@@ -80,7 +77,7 @@ class OpenAIChatClient:
 
     @property
     def model(self) -> str:
-        return self.settings.model_for(self.role)
+        return self.settings.model
 
     @cached_property
     def _chat(self) -> ChatOpenAI:
