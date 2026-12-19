@@ -28,6 +28,8 @@ modules = [
 forbidden_imports = [
   # 같은 저장소의 커널 밖 영역
   "watt_ai.agent", "watt_ai.ext", "watt_ai.eval", "watt_data.db", "watt_data.evidence", "watt_be",
+  # LLM 호출(공급자 SDK·HTTP 클라이언트). 부르는 곳은 watt_ai.agent 하나다
+  "openai", "httpx", "requests", "urllib.request", "http.client",
   # 에이전트 프레임워크
   "langchain", "langchain_core", "langchain_community", "langchain_openai", "langchain_ollama",
   "langgraph", "langsmith", "llama_index", "haystack",

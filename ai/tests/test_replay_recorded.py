@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from watt_ai.core.planning.llm import PlanUnavailable
+from watt_ai.agent.planner import PlanUnavailable
 from watt_ai.eval.replay.recorded import RecordedPlanner, load
 
 CALL = {"name": "get_generation", "arguments": {"start_date": "2025-01-01", "end_date": "2025-01-31"}}

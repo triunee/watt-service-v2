@@ -13,8 +13,8 @@ from watt_data.query import metrics as m
 from watt_data.query import registry
 from watt_data.query.common import ToolError
 
+from ..core.execution import ExecutedCall
 from .attempts import Trace
-from .execution import ExecutedCall
 
 TOOL_NAMES = frozenset(d["function"]["name"] for d in registry.declarations())
 _PLANNER = {

@@ -21,9 +21,9 @@ from dataclasses import dataclass
 from importlib.resources import files
 from typing import Any, Protocol
 
+from ..core.narration import Masked, mask, restore
+from ..core.summary import MAX_SUMMARY_CHARS, SummaryParts
 from .llm import ChatClient, LLMError
-from .narration import Masked, mask, restore
-from .summary import MAX_SUMMARY_CHARS, SummaryParts
 
 CURRENT_COMPOSE = "compose_v2"
 _USER_SPLIT = "\n---user---\n"

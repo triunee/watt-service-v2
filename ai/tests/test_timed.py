@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
+from watt_ai.agent.planner import PlanUnavailable
+from watt_ai.agent.timed import TimedPlanner
 from watt_ai.core.planning import Plan
-from watt_ai.core.planning.llm import PlanUnavailable
-from watt_ai.core.planning.timed import TimedPlanner
 
 
 class Inner:

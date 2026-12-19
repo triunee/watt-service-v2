@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
+from watt_ai.agent.pipeline import run
 from watt_ai.core.assembly import Assembled
 from watt_ai.core.execution import ExecutedCall
-from watt_ai.core.pipeline import run
 from watt_ai.core.planning import Plan, PlannedCall
 from watt_ai.core.summary import MAX_SUMMARY_CHARS, summarize
 from watt_ai.core.trace import untraced_numbers

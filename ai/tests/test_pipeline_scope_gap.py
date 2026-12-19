@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from watt_ai.core import service
+from watt_ai.agent import service
+from watt_ai.agent.pipeline import PipelineError, run
 from watt_ai.core.count_check import CountCheck
-from watt_ai.core.pipeline import PipelineError, run
 from watt_ai.core.planning import Plan, PlannedCall
 
 

@@ -7,31 +7,47 @@
 ## 구조
 
 - `watt_ai.core` = **커널**: 도구 실행, 인자 검사, 답 조립, caveat 판정, 06 검증. 순수 계산·검증이라 LangChain·LangGraph·DB·웹 서버를 import 하지 않는다.
-- `watt_ai.agent` = **흐름 제어**(LangGraph): 계획 → 실행 → 재계획 → 예비 경로 → 상세 설명, 대화 상태. **코어 재구성 때 생긴다.** 커널이 아니라서 LangChain·LangGraph를 쓴다. 부르는 방향은 `agent → core`뿐이다.
-- 아래 표와 모듈 구조는 재구성 전인 지금 상태다. 흐름 제어(`service.py`·`pipeline.py`·`followup.py`)와 LLM 호출(`llm/`·`planning/llm.py`·`composer.py`)이 아직 `core`에 있다. 옮기면서 이 문서도 같이 고친다.
+- `watt_ai.agent` = **흐름 제어와 LLM 호출**: 계획 → 실행 → 재계획 → 예비 경로 → 판정 → 조립 → 검증의 순서, 환경변수, 시각, 로그. 커널이 아니라서 LangChain·LangGraph를 쓸 수 있다. 부르는 방향은 `agent → core`뿐이다.
+- **나누는 기준:** LLM·환경변수·시계·파일을 쓰거나 "다음에 무엇을 할지" 정하면 `agent`, 입력만으로 결과가 정해지면 `core`.
+- 코어 재구성 중이다. 지금 `agent`는 파일만 옮긴 상태고(로직 그대로), `pipeline.py`를 LangGraph 그래프로 바꾸는 일과 상세 설명(`detail_answer`) 작성은 남아 있다.
 - 근거: `docs/decisions/DEC-20261218-01`. `infra/checks/architecture.toml`의 `[kernel]`·`[forbidden_literals]`가 검사한다.
 
 | 위치 | 커널 | 내용 |
 |---|---|---|
-| `src/watt_ai/core/cli.py` | O | `run_batch.py` 본체. 입출력만(입력 1줄 JSONL → 답 JSON 1개, 종료 코드·stderr JSON 계약). `answer`·`AnswerError`는 `service`에서 다시 내보낸다(백엔드 진입점) |
-| `src/watt_ai/core/service.py` | O | 조립: 제공 데이터·LLM 계획기(주)·규칙 계획기(예비)·인자 검증 → `pipeline.run`, 실패 → 종료 코드(3·5·6·7·8) |
+| `src/watt_ai/agent/cli.py` | X | `run_batch.py` 본체. 입출력만(입력 1줄 JSONL → 답 JSON 1개, 종료 코드·stderr JSON 계약). `answer`·`AnswerError`는 `service`에서 다시 내보낸다(백엔드 진입점) |
+| `src/watt_ai/agent/service.py` | X | 조립: 제공 데이터·LLM 계획기(주)·규칙 계획기(예비)·인자 검증 → `pipeline.run`, 실패 → 종료 코드(3·5·6·7·8) |
 | `src/watt_ai/core/planning/rules.py` | O | 규칙 기반 해석기(이전 `planner.py`). **P1부터 예비 경로**(LLM이 유효한 도구 계획을 못 낼 때만). 지원 기간은 `watt_data.query.selection`의 `SUPPORTED_START/END`를 쓴다 (DEC-20261027-03) |
 | `src/watt_ai/core/hints.py` | O | 결정론적 헬퍼: 설비 별칭 → 설비 ID, 질문 속 기간 표현 → 시작·끝 날짜. 규칙 해석기와 LLM 힌트·인자 검증이 같이 쓴다 |
 | `src/watt_ai/core/answers.py` | O | 계산 결과 → 06 스키마 답. 스키마·수치 추적·caveat 적용 검증 |
-| `src/watt_ai/core/config.py` | O | 환경변수(LLM_*)를 읽는 유일한 곳 |
+| `src/watt_ai/agent/config.py` | X | 환경변수(LLM_*)를 읽는 유일한 곳 |
 | `src/watt_ai/ext/` | X | 확장(시연 앱용 계획기 `devcore`, 미세조정 데이터 `finetune`). core에서 import 금지 |
 | `src/watt_ai/eval/` | X | 공개 20건 일괄 실행·누출 검사. core에서 import 금지 |
 | `serving/embed/` | X | 임베딩 서버(KURE-v1, compose `work` profile). 문서 RAG를 하지 않아 지금 쓰는 기능이 없다 |
 
-## core 모듈 구조 (재구성 전)
+## agent 모듈 구조
+
+```
+watt_ai/agent/
+├─ cli.py             입출력만: 입력 JSONL 파싱 → service.answer → 답 JSON 쓰기·종료 코드
+├─ service.py         조립: Frames·계획기(LLM 주 + 규칙 예비)·인자 검증 → pipeline, PipelineError → 종료 코드
+├─ pipeline.py        흐름 제어: 계획 → 실행 → 재계획 1회 → 예비 경로 1회 → 판정 → 조립 → 검증, 시도 기록(Trace)
+├─ followup.py        결과 기반 후속 계획: 순위 결과를 이어받는 호출을 코드로 먼저 만들고, 안 되면 LLM에 한 번 더 묻는다
+├─ planner.py         LLM 도구 계획(주 경로). 실패는 PlanUnavailable.reason = connection·timeout·bad_response·empty_plan
+├─ timed.py           계획 LLM 호출 시간 측정 감싸개(`llm_latency_ms`)
+├─ llm/client.py      OpenAI 호환 클라이언트(공급자 교체 = 어댑터 추가). 실패는 LLMError.reason = connection·timeout·bad_response
+├─ llm/reply.py       응답 message → 도구 호출 목록(순수 함수)
+├─ composer.py        LLM 서술(`LLM_COMPOSER_MODEL` 지정 시만, 비우면 템플릿. DEC-20261103-02): 숫자 가린 템플릿 요약을 다시 쓰고, 검증 실패면 템플릿. **이 요약 다듬기는 DEC-20261218-01로 대체됐다.** 코어 재구성 때 상세 설명(`detail_answer`) 작성으로 바꾸고, 그때까지 `LLM_COMPOSER_MODEL`은 비워 둔다
+├─ attempts.py        계획 시도 기록(Attempt·Trace, 추적 로그 재료)
+├─ stage_timing.py    처리 단계 시간(도구·응답·검증, `Trace.timing` → 검증로그 L3). 기록만, `logs/`·답 JSON에는 넣지 않음
+├─ block_reason.py    답을 내지 못한 사유(코드·문장, stderr·로그 공용). 예외 원문은 넣지 않는다
+├─ runlog.py          logs/ JSONL(문항당 1줄, `<output>/logs/run.jsonl`). `cli`에서만 부른다
+└─ config.py          환경변수
+```
+
+## core 모듈 구조
 
 ```
 watt_ai/core/
-├─ cli.py            입출력만: 입력 JSONL 파싱 → service.answer → 답 JSON 쓰기·종료 코드
-├─ service.py        조립: Frames·계획기(LLM 주 + 규칙 예비)·인자 검증 → pipeline, PipelineError → 종료 코드
-├─ pipeline.py       흐름 제어: 계획 → 실행 → 재계획 1회 → 예비 경로 1회 → 판정 → 조립 → 검증, 시도 기록(Trace)
-├─ attempts.py       계획 시도 기록(Attempt·Trace, 추적 로그 재료)
-├─ stage_timing.py   처리 단계 시간(도구·응답·검증, `Trace.timing` → 검증로그 L3). 기록만, `logs/`·답 JSON에는 넣지 않음
 ├─ count_check.py   실행 후 판정: 최종 계획이 "N기" 설비를 다 계산했는지(빠지면 차단)
 ├─ condition_gap.py 실행 후 판정: 예비 경로가 질문의 조건("5mm 이상인 날")을 빠뜨렸는지(빠지면 차단)
 ├─ substitution.py   예비 경로 대체 판정: 규칙 호출이 오류 호출의 요청 부분(도구·지표·기간·설비)을 전부 대신하는지
@@ -39,16 +55,12 @@ watt_ai/core/
 ├─ hints_period.py   결정론적 헬퍼: 기간 파싱
 ├─ planning/
 │  ├─ base.py        Planner Protocol, ToolCall 타입
-│  ├─ llm.py         LLM 도구 계획(주 경로). 실패는 PlanUnavailable.reason = connection·timeout·bad_response·empty_plan
 │  ├─ arg_check.py   LLM 계획 인자 검증(힌트와 어긋난 설비·기간·본부 범위, 힌트와 어긋난 refuse만 계획). 재계획 기회가 남은 LLM 계획에만, 지적만으로 차단하지 않음
 │  ├─ condition_check.py 모델이 지어낸 조건 찾기(질문에 없는 기준값, 지표 범위로 나올 수 없는 조건). 나올 수 없는 조건은 마지막 계획에서도 막고 예비 경로로 보낸다
-│  ├─ timed.py       계획 LLM 호출 시간 측정 감싸개(`llm_latency_ms`)
 │  ├─ tool_defs.py   LLM 도구 정의 = registry.declarations() 복사본(구현된 도구만)
 │  ├─ rules.py       규칙 해석기(예비 경로, 이전 planner.py)
 │  ├─ scope_vocab.py 범위 밖 어휘 한 곳(규칙 해석기·인자 검증·학습 데이터 생성 공용)
 │  └─ rules_plan.py  규칙 해석 결과 → 도구 호출 계획(`RulesPlanner`, 지표 → 도구 표 `BUILDERS`)
-├─ llm/client.py     OpenAI 호환 클라이언트(공급자 교체 = 어댑터 추가). 실패는 LLMError.reason = connection·timeout·bad_response
-├─ llm/reply.py      응답 message → 도구 호출 목록(순수 함수)
 ├─ execution.py      ToolCall → watt_data.query 레지스트리 실행
 ├─ assembly.py       ToolResult 병합 → 06 답(figures·evidence·status)
 ├─ derived.py        파생 차·비율 figure(같은 종류 호출 정확히 2개, 계산은 data 순수 함수)
@@ -57,16 +69,12 @@ watt_ai/core/
 ├─ summary.py        템플릿 3문장 요약(status별 문장 구성)
 ├─ summary_basis.py  요약의 계산 기준 절(산식·누락/포함 설비·조건·관측 기준·도구 안내)
 ├─ summary_format.py 요약 표시 형식(단위별 자릿수·쉼표·기간 표기)
-├─ composer.py       LLM 서술(`LLM_COMPOSER_MODEL` 지정 시만, 비우면 템플릿. DEC-20261103-02): 숫자 가린 템플릿 요약을 다시 쓰고, 검증 실패면 템플릿. **이 요약 다듬기는 DEC-20261218-01로 대체됐다.** 코어 재구성 때 상세 설명(`detail_answer`) 작성으로 바꾸고, 그때까지 `LLM_COMPOSER_MODEL`은 비워 둔다
 ├─ narration.py      서술 숫자 가림·복원(`[[n]]` 자리표시자, 항목 이름·기호·주장 어휘가 템플릿과 다르면 버림). 순수 함수
 ├─ refusal_text.py   거부 사유·대안 문장(제공 데이터 메타정보에서만)
 ├─ answers.py        06 검증 진입점(스키마·수치 추적·caveat 일관성 묶음)
 ├─ trace.py          요약 숫자 추적(계산 수치 반올림 일치·기간/설비는 요청 인자·evidence·데이터 기간)
 ├─ caveat_check.py   caveat 일관성(status·figures와 모순, 판정기 caveat와 일치)
 ├─ validation_context.py  요청 인자·Frames에서 추적 재료(TraceContext) 조립
-├─ block_reason.py  답을 내지 못한 사유(코드·문장, stderr·로그 공용). 예외 원문은 넣지 않는다
-├─ runlog.py         logs/ JSONL(문항당 1줄, `<output>/logs/run.jsonl`). `cli`에서만 부른다
-├─ config.py         환경변수
 └─ prompts/          plan_v1.md 등(버전 관리)
 ```
 
@@ -75,7 +83,7 @@ watt_ai/core/
 - **core는 숫자를 만들지 않는다.** 숫자는 `watt_data.query` 결과에서만 온다. LLM이 쓴 문장 속 숫자는 `figures`에 있는 값이어야 한다(`answers.py`가 검사).
 - **요약은 템플릿, 상세 설명은 LLM.** `answer_summary`는 LLM이 다듬지 않는다. `detail_answer`의 숫자 자리는 코드가 채우고, 값과 항목 이름의 짝과 증감·대소 표현을 검사한다. 검사에 걸리면 상세 설명만 비운다(DEC-20261218-01, 구현은 코어 재구성 때).
 - **질의 문구·ID 분기 금지.** 설비명은 00 설비마스터에서, 기간·지표 어휘는 일반 규칙으로 해석한다. 특정 공개 질문에 맞춘 정규식·예외 처리를 넣지 않는다.
-- LLM 호출은 `config.py`가 읽은 환경변수로만 한다. `agent`에서 부를 때도 같다. 프롬프트는 버전을 붙여 `core/prompts/`에 두고 `meta.prompt_version`에 기록한다.
+- LLM 호출은 `agent`에서만, `agent/config.py`가 읽은 환경변수로만 한다. 프롬프트는 버전을 붙여 `core/prompts/`에 두고 `meta.prompt_version`에 기록한다.
 - **도구 선언과 계획 프롬프트 `plan_v2`는 고정이다.** 바꾸면 학습 데이터와 평가셋을 다시 만들어야 한다.
 - "질문 1개 → 06 답 1개" 일괄 실행 입구(`run_batch.py`)를 유지한다. `run_public`·`make score`가 쓴다.
 - 커널이나 흐름 제어를 바꾸면 `uv run python -m watt_ai.eval.run_public --report out/public.json`으로 공개 20건을 돌려 분포를 PR에 적는다. 문항별 로그는 리포트 옆 `out/public.run.jsonl`에 모인다.

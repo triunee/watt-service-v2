@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 
-from watt_ai.core.block_reason import OUTPUT_CONFLICT
-from watt_ai.core.runlog import RunOutcome, append_record, build_record
+from watt_ai.agent.block_reason import OUTPUT_CONFLICT
+from watt_ai.agent.runlog import RunOutcome, append_record, build_record
 
 NOW = datetime(2026, 1, 2, 3, 4, 5, 678000, tzinfo=UTC)
 FIELDS = {

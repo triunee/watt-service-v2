@@ -1,4 +1,4 @@
-"""개발용 실행: 질문을 `core.pipeline.run` + 확장 계획기로 돌리고, 문항별 진단 기록과 리포트를 만든다.
+"""개발용 실행: 질문을 `agent.pipeline.run` + 확장 계획기로 돌리고, 문항별 진단 기록과 리포트를 만든다.
 
 진단 기록은 P2-I03 ②③ 판단용이다. ②는 응답 형식(`source`: tool_calls·content·none·invalid),
 ③은 status·도구 선택(같은 질문의 core 리포트와 `compare`). 답 JSON 파일 계약(run_batch)은 따르지 않는다.
@@ -13,8 +13,8 @@ from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
 
-from watt_ai.core.composer import Composer
-from watt_ai.core.pipeline import PipelineError, run
+from watt_ai.agent.composer import Composer
+from watt_ai.agent.pipeline import PipelineError, run
 from watt_data.query import registry
 from watt_data.query.frames import Frames
 

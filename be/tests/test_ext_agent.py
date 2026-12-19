@@ -38,7 +38,7 @@ def devcore(monkeypatch):
 
 def test_composer_from_llm_settings_is_passed_to_devcore(monkeypatch, devcore):
     """서술기는 InProcessAgent와 같은 설정(LLM_COMPOSER_MODEL)으로 만들어 넘긴다."""
-    import watt_ai.core.service as service
+    import watt_ai.agent.service as service
 
     writer = object()
     seen = {}
@@ -208,8 +208,8 @@ def test_fallback_tool_calls_come_from_rules_run(devcore):
 
 
 def test_in_process_agent_keeps_trace(monkeypatch):
-    import watt_ai.core.cli as core_cli
-    from watt_ai.core.cli import AnswerError
+    import watt_ai.agent.cli as core_cli
+    from watt_ai.agent.cli import AnswerError
 
     run = SimpleNamespace(answer=RULE_ANSWER, trace=RULE_TRACE, llm_latency_ms=None)
     monkeypatch.setattr(core_cli, "answer_run", lambda q, text: run)
@@ -228,8 +228,8 @@ def test_in_process_agent_keeps_trace(monkeypatch):
 
 
 def test_in_process_agent_keeps_llm_plan_time(monkeypatch):
-    import watt_ai.core.cli as core_cli
-    from watt_ai.core.cli import AnswerError
+    import watt_ai.agent.cli as core_cli
+    from watt_ai.agent.cli import AnswerError
 
     run = SimpleNamespace(answer=RULE_ANSWER, trace=RULE_TRACE, llm_latency_ms=1200)
     monkeypatch.setattr(core_cli, "answer_run", lambda q, text: run)
@@ -251,7 +251,7 @@ def test_in_process_agent_keeps_llm_plan_time(monkeypatch):
 
 def test_in_process_agent_without_llm_has_no_timing(monkeypatch):
     # 규칙 기반만 썼으면(LLM 설정 없음) 계획 시간 칸을 두지 않는다
-    import watt_ai.core.cli as core_cli
+    import watt_ai.agent.cli as core_cli
 
     run = SimpleNamespace(answer=RULE_ANSWER, trace=RULE_TRACE, llm_latency_ms=None)
     monkeypatch.setattr(core_cli, "answer_run", lambda q, text: run)
@@ -265,7 +265,7 @@ STAGES = {"tools": 15, "compose": 30, "validate": 4}
 
 def test_stage_times_from_core_trace_fill_the_other_cells(monkeypatch, devcore):
     # core 추적 기록의 timing_ms 로 도구·응답·검증 칸을 채운다(LLM 경로·규칙 경로 모두)
-    import watt_ai.core.cli as core_cli
+    import watt_ai.agent.cli as core_cli
 
     devcore["item"] = _item(status="answered", replans=0, answer=ANSWER, tool_errors=[], trace={"timing_ms": STAGES})
     agent = ExtAgent(settings=None, fallback=RuleAgent())

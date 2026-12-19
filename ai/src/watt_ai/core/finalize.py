@@ -1,4 +1,4 @@
-"""실행을 마친 호출들 → 06 답 조립·검증. 흐름(`pipeline`)의 마지막 단계."""
+"""실행을 마친 호출들 → 06 답 조립·검증. 흐름(`agent.pipeline`)의 마지막 단계."""
 
 from __future__ import annotations
 

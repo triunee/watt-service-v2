@@ -2,7 +2,7 @@
 
 - `tools`: 도구 실행(`Runner`) 호출 시간 합. 재계획·후속·예비 경로 실행 포함, 오류를 돌려준 호출도 넣는다.
 - `compose`·`validate`: `stage(이름)` 구간 시간. 구간이 예외로 끝나면(그 단계에서 차단) 넣지 않는다 — 도달해 끝낸 단계만 채운다.
-- 계획 LLM 시간은 여기서 재지 않는다(`planning.timed`). 네 칸을 더해도 전체 응답시간과 같지 않다(인자 검증·계획 바로잡기 등은 빠진다).
+- 계획 LLM 시간은 여기서 재지 않는다(`timed`). 네 칸을 더해도 전체 응답시간과 같지 않다(인자 검증·계획 바로잡기 등은 빠진다).
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from typing import Any
 from watt_data.query.common import ToolError, ToolResult
 from watt_data.query.frames import Frames
 
-from .execution import Runner
+from ..core.execution import Runner
 
 STAGES = ("tools", "compose", "validate")
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Sequence
 
-from .base import FollowUpPlanner, Plan, Planner, RankedCall, ToolFeedback
+from ..core.planning.base import FollowUpPlanner, Plan, Planner, RankedCall, ToolFeedback
 
 
 class TimedPlanner:

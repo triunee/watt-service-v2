@@ -12,9 +12,9 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Any
 
+from watt_ai.agent.service import AnswerError, pipeline_options, run_question
 from watt_ai.core.planning import Planner
 from watt_ai.core.planning.rules_plan import RulesPlanner
-from watt_ai.core.service import AnswerError, pipeline_options, run_question
 from watt_data.query.frames import Frames
 
 from .recorded import NO_PLAN, RECORDED, REPLAN_CORRECTED, REPLAN_FAILS, RecordedItem, RecordedPlanner, Source

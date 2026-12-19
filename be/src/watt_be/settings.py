@@ -11,7 +11,7 @@ from watt_ai.ext.config import ext_llm_settings
 from watt_ai.ext.devcore.prompt import prompt_version
 
 PLANNERS = ("rule", "llm")
-# 계획 1회 제한 시간 기본값. core.pipeline 은 계획을 최대 2번 하고 FE 는 120초에 끊으므로 120초보다 짧게 둔다
+# 계획 1회 제한 시간 기본값. agent.pipeline 은 계획을 최대 2번 하고 FE 는 120초에 끊으므로 120초보다 짧게 둔다
 PLAN_TIMEOUT_S = 50
 
 

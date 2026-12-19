@@ -7,9 +7,9 @@ import sys
 
 import pytest
 
-from watt_ai.core import cli
-from watt_ai.core.block_reason import INTERNAL_ERROR, BlockReason
-from watt_ai.core.service import AnswerError, AnswerRun
+from watt_ai.agent import cli
+from watt_ai.agent.block_reason import INTERNAL_ERROR, BlockReason
+from watt_ai.agent.service import AnswerError, AnswerRun
 
 ANSWER = {
     "query_id": "q-1",

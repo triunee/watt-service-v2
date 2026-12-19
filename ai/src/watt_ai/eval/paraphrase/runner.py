@@ -12,8 +12,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any
 
+from watt_ai.agent.service import AnswerError, answer_run, pipeline_options, run_question
 from watt_ai.core.planning import Plan, PlannedCall, ToolFeedback
-from watt_ai.core.service import AnswerError, answer_run, pipeline_options, run_question
 from watt_ai.ext.finetune.templates import Call
 from watt_data.query.frames import Frames
 

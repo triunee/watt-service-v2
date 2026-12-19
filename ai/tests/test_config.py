@@ -1,6 +1,6 @@
 import pytest
 
-from watt_ai.core.config import llm_settings
+from watt_ai.agent.config import llm_settings
 
 ENV = ("LLM_BASE_URL", "LLM_MODEL", "LLM_API_KEY", "LLM_TEMPERATURE", "LLM_TOOL_MODEL", "LLM_COMPOSER_MODEL")
 

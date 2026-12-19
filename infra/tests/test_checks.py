@@ -57,6 +57,8 @@ def test_allowed_direction_passes(arch):
         "from langchain_openai import ChatOpenAI\n",
         "from langgraph.graph import StateGraph\n",
         "import fastapi\n",
+        "from openai import OpenAI\n",
+        "import urllib.request\n",
         "from watt_ai import agent\n",
         "from sentence_transformers import SentenceTransformer\n",
         "import psycopg\n",

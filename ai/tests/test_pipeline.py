@@ -1,4 +1,4 @@
-"""흐름(`core.pipeline`) — 계획 → 실행 → 재계획 1회 → 판정 → 조립 → 검증. 합성 CSV와 고정 계획기만 쓴다(LLM 없음)."""
+"""흐름(`agent.pipeline`) — 계획 → 실행 → 재계획 1회 → 판정 → 조립 → 검증. 합성 CSV와 고정 계획기만 쓴다(LLM 없음)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from watt_ai.core.pipeline import MAX_PLANS, PipelineError, run
+from watt_ai.agent.pipeline import MAX_PLANS, PipelineError, run
 from watt_ai.core.planning import Plan, PlannedCall
 from watt_contracts import schema_errors
 

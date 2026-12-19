@@ -1,7 +1,7 @@
 """ai 영역과의 경계. 백엔드는 이 인터페이스로만 질의응답을 부른다.
 
 - InProcessAgent: 같은 프로세스에서 watt_ai.core 를 부른다(LLM_* 가 있으면 core 의 LLM 계획기, 없으면 규칙 기반).
-- ExtAgent: 확장 LLM 계획기(watt_ai.ext.devcore) + core.pipeline. 1단계 계획이 실패하면 InProcessAgent 로 답한다.
+- ExtAgent: 확장 LLM 계획기(watt_ai.ext.devcore) + agent.pipeline. 1단계 계획이 실패하면 InProcessAgent 로 답한다.
 두 구현 모두 ask 뒤 run_log 에 core 추적 기록(계획·도구 호출, tool_trace.py)과 처리 단계 시간(timing_ms: 계획 LLM 시간 +
 core 가 잰 도구·응답·검증)을 남긴다.
 검증로그(L3) 도구 호출 표·처리 단계가 이것을 쓴다.
@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class AgentFailure(Exception):
     """답을 만들지 못함. code 는 run_batch 오류 코드(not_implemented·other_error·schema_invalid)이거나
-    ExtAgent 의 core.pipeline 오류 코드(tool_error·no_calls·not_traceable)다."""
+    ExtAgent 의 agent.pipeline 오류 코드(tool_error·no_calls·not_traceable)다."""
 
     code: str
     message: str
@@ -42,7 +42,7 @@ def run_log_of(agent: AgentPort) -> dict[str, Any] | None:
     return getattr(agent, "run_log", None)
 
 
-_STAGES = ("tools", "compose", "validate")  # core 추적 기록 timing_ms(watt_ai.core.stage_timing)의 칸
+_STAGES = ("tools", "compose", "validate")  # core 추적 기록 timing_ms(watt_ai.agent.stage_timing)의 칸
 
 
 def timing(plan_ms: int | None, trace: Mapping[str, Any] | None = None) -> dict[str, Any]:
@@ -63,7 +63,7 @@ class InProcessAgent:
     run_log: dict[str, Any] | None = None
 
     def ask(self, query_id: str, question: str) -> dict[str, Any]:
-        from watt_ai.core.cli import AnswerError, answer_run
+        from watt_ai.agent.cli import AnswerError, answer_run
 
         try:
             run = answer_run(query_id, question)
@@ -83,7 +83,7 @@ FALLBACK_CODES = frozenset({"llm_error", "no_calls", "tool_error"})
 
 
 class ExtAgent:
-    """확장 LLM 이 도구 계획을 내고 실행·판정·조립·검증은 core.pipeline 이 한다(답 모양은 규칙 기반과 같다).
+    """확장 LLM 이 도구 계획을 내고 실행·판정·조립·검증은 agent.pipeline 이 한다(답 모양은 규칙 기반과 같다).
 
     요청마다 새로 만든다(계획기가 시도별 응답을 들고 있다). 제공 데이터는 load_frames 가 한 번만 읽는다.
     FALLBACK_CODES 면 fallback(규칙 기반, 문항당 1회)으로 답하고 run_log 에 계획 출처 rules 와 이유를 남긴다.
@@ -97,8 +97,8 @@ class ExtAgent:
         self.run_log: dict[str, Any] | None = None
 
     def ask(self, query_id: str, question: str) -> dict[str, Any]:
-        from watt_ai.core.config import llm_settings
-        from watt_ai.core.service import composer_for
+        from watt_ai.agent.config import llm_settings
+        from watt_ai.agent.service import composer_for
         from watt_ai.ext.devcore.run import ask, build_planner
         from watt_data.query.frames import load_frames
 

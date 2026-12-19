@@ -23,8 +23,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from watt_ai.agent.planner import PlanUnavailable
 from watt_ai.core.planning import Plan, PlannedCall, RankedCall, ToolFeedback
-from watt_ai.core.planning.llm import PlanUnavailable
 
 RECORDED, REPLAN_FAILS, REPLAN_CORRECTED, NO_PLAN = SCENARIOS = (
     "recorded",
