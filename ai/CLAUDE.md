@@ -9,7 +9,7 @@
 - `watt_ai.core` = **커널**: 도구 실행, 인자 검사, 답 조립, caveat 판정, 06 검증. 순수 계산·검증이라 LangChain·LangGraph·DB·웹 서버를 import 하지 않는다.
 - `watt_ai.agent` = **흐름 제어와 LLM 호출**: 계획 → 실행 → 재계획 → 예비 경로 → 판정 → 조립 → 검증의 순서, 환경변수, 시각, 로그. 커널이 아니라서 LangChain·LangGraph를 쓸 수 있다. 부르는 방향은 `agent → core`뿐이다.
 - **나누는 기준:** LLM·환경변수·시계·파일을 쓰거나 "다음에 무엇을 할지" 정하면 `agent`, 입력만으로 결과가 정해지면 `core`.
-- 코어 재구성 중이다. 흐름은 LangGraph 그래프로 바꿨고, LLM 클라이언트 교체·설정 통합·상세 설명(`detail_answer`) 작성은 남아 있다.
+- 코어 재구성 중이다. 흐름은 LangGraph 그래프로, LLM 호출은 `ChatOpenAI`로 바꿨다. 설정 통합과 상세 설명(`detail_answer`) 작성은 남아 있다.
 - 근거: `docs/decisions/DEC-20261218-01`. `infra/checks/architecture.toml`의 `[kernel]`·`[forbidden_literals]`가 검사한다.
 
 | 위치 | 커널 | 내용 |
@@ -45,8 +45,8 @@ watt_ai/agent/
 ├─ followup.py        결과 기반 후속 계획: 순위 결과를 이어받는 호출을 코드로 먼저 만들고, 안 되면 LLM에 한 번 더 묻는다
 ├─ planner.py         LLM 도구 계획(주 경로). 실패는 PlanUnavailable.reason = connection·timeout·bad_response·empty_plan
 ├─ timed.py           계획 LLM 호출 시간 측정 감싸개(`llm_latency_ms`)
-├─ llm/client.py      OpenAI 호환 클라이언트(공급자 교체 = 어댑터 추가). 실패는 LLMError.reason = connection·timeout·bad_response
-├─ llm/reply.py       응답 message → 도구 호출 목록(순수 함수)
+├─ llm/client.py      `ChatOpenAI`로 OpenAI 호환 서버를 부른다(공급자 교체 = 어댑터 추가). 실패는 LLMError.reason = connection·timeout·bad_response. 자동 재전송·`OPENAI_*` 환경변수·LangSmith 추적은 막아 둔다
+├─ llm/reply.py       `AIMessage` → 도구 호출 목록(순수 함수). 읽을 수 없는 호출이 하나라도 있으면 형식 불량
 ├─ composer.py        LLM 서술(`LLM_COMPOSER_MODEL` 지정 시만, 비우면 템플릿. DEC-20261103-02): 숫자 가린 템플릿 요약을 다시 쓰고, 검증 실패면 템플릿. **이 요약 다듬기는 DEC-20261218-01로 대체됐다.** 코어 재구성 때 상세 설명(`detail_answer`) 작성으로 바꾸고, 그때까지 `LLM_COMPOSER_MODEL`은 비워 둔다
 ├─ attempts.py        계획 시도 기록(Attempt·Trace, 추적 로그 재료)
 ├─ stage_timing.py    처리 단계 시간(도구·응답·검증, `Trace.timing` → 검증로그 L3). 기록만, `logs/`·답 JSON에는 넣지 않음

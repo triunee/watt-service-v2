@@ -8,6 +8,8 @@ dependencies = [
   "watt-data",
   # 흐름 제어(agent) 그래프. 커널(core)에서는 import 금지(infra/checks/architecture.toml)
   "langgraph>=1.2.25,<1.3",
+  # LLM 호출(agent/llm). 커널에서는 import 금지
+  "langchain-openai>=1.8.11,<1.9",
 ]
 
 [project.optional-dependencies]
