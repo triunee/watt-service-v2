@@ -165,7 +165,7 @@ def ask_query(
         "user": user,
         "auth_method": settings.auth.mode,
         "answer_schema": SCHEMA_VERSION,
-        "ext_llm_model": settings.ext_llm.model,
+        "ext_llm_model": settings.llm.model,
         "scope": queries.scope_json(body),
         "ref_docs": queries.refs_json(body),
         "run_log": {"agent_question": question},  # ai 에 넘긴 문장 그대로(조건·참고 줄 포함). L3 env 에 보인다

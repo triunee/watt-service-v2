@@ -3,25 +3,34 @@ import pytest
 from watt_be.settings import SettingsError, check_startup, load_settings
 
 
-def test_ext_llm_and_db_from_env(monkeypatch):
-    monkeypatch.setenv("EXT_LLM_BASE_URL", "http://ext.invalid/v1/")
-    monkeypatch.setenv("EXT_LLM_MODEL", "ext-model")
+def test_llm_and_db_from_env(monkeypatch):
+    monkeypatch.setenv("LLM_BASE_URL", "http://llm.invalid/v1/")
+    monkeypatch.setenv("LLM_MODEL", "some-model")
     monkeypatch.setenv("WATT_APP_DB_PASSWORD", "pw")
     monkeypatch.setenv("WATT_SESSION_SECRET", "x" * 32)
     settings = load_settings()
-    assert settings.ext_llm.base_url == "http://ext.invalid/v1" and settings.ext_llm.model == "ext-model"
+    assert settings.llm.base_url == "http://llm.invalid/v1" and settings.llm.model == "some-model"
     assert settings.db.enabled and settings.db.user == "watt_app"
     check_startup(settings)
 
 
-def test_startup_stops_without_ext_model(monkeypatch):
-    # 확장 모델이 비면 채점 모델(LLM_MODEL)로 넘어가지 않고 멈춘다
-    monkeypatch.setenv("EXT_LLM_BASE_URL", "http://ext.invalid/v1")
-    monkeypatch.delenv("EXT_LLM_MODEL", raising=False)
-    monkeypatch.setenv("LLM_MODEL", "grading-model")
+@pytest.mark.parametrize("missing", ["LLM_BASE_URL", "LLM_MODEL"])
+def test_startup_stops_without_llm(monkeypatch, missing):
+    # 비면 규칙 해석기로만 답하게 된다. 예전 이름(EXT_LLM_*)만 채운 .env 도 여기서 걸린다
+    _base_env(monkeypatch)
     monkeypatch.setenv("WATT_SESSION_SECRET", "x" * 32)
-    with pytest.raises(SettingsError):
+    check_startup(load_settings())
+    monkeypatch.setenv(f"EXT_{missing}", "old")
+    monkeypatch.delenv(missing)
+    with pytest.raises(SettingsError, match=missing):
         check_startup(load_settings())
+
+
+def test_bad_extra_body_is_settings_error(monkeypatch):
+    _base_env(monkeypatch)
+    monkeypatch.setenv("LLM_EXTRA_BODY", "[1]")
+    with pytest.raises(SettingsError, match="LLM_EXTRA_BODY"):
+        load_settings()
 
 
 def test_db_disabled_without_password(monkeypatch):
@@ -30,8 +39,8 @@ def test_db_disabled_without_password(monkeypatch):
 
 
 def _base_env(monkeypatch):
-    monkeypatch.setenv("EXT_LLM_BASE_URL", "http://ext.invalid/v1")
-    monkeypatch.setenv("EXT_LLM_MODEL", "ext-model")
+    monkeypatch.setenv("LLM_BASE_URL", "http://llm.invalid/v1")
+    monkeypatch.setenv("LLM_MODEL", "some-model")
 
 
 def test_session_mode_needs_long_secret(monkeypatch):

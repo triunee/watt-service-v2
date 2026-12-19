@@ -14,11 +14,11 @@ import json
 import sys
 from pathlib import Path
 
-from watt_ai.ext.config import ext_llm_settings
+from watt_ai.agent.config import llm_settings
 from watt_data.paths import public_questions_path
 
 from . import examples
-from .client import OpenAIToolClient
+from .client import EVAL_TIMEOUT_S, OpenAIToolClient
 from .normalize import Normalizer
 from .report import compare_markdown
 from .runner import public_items, redact_endpoint, rescore, run, synthetic_items
@@ -54,7 +54,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
     dataset["sha256"] = _sha256(source)
     dataset["tools_sha256"] = _sha256(args.data / "tools.json")
 
-    settings = ext_llm_settings()
+    settings = llm_settings(default_timeout_s=EVAL_TIMEOUT_S)
     client = OpenAIToolClient(settings, thinking=thinking, profile=profile)
     meta = {
         "label": args.label,

@@ -92,7 +92,7 @@ def test_agent_failure_is_200_with_state_and_saved(code, state):
 
 @pytest.mark.parametrize("failure", [None, AgentFailure("tool_error", "합성 오류")])
 def test_agent_run_log_is_saved_with_agent_question(failure):
-    # 확장 계획기(ExtAgent)의 시도별 기록은 성공·실패 모두 run_log 에 더한다
+    # 답을 만든 쪽이 남긴 기록은 성공·실패 모두 run_log 에 더한다
     store, agent = FakeStore(), FakeAgent(result=ANSWER, failure=failure)
     agent.run_log = {"planner": "llm", "attempts": [{"source": "tool_calls"}]}
     assert client(agent, store).post("/api/queries", json={"question": "q"}).status_code == 200

@@ -13,7 +13,7 @@ from .catalog import DataCatalog
 from .documents import DocumentStore
 from .history import HistoryStore
 from .logs import LogStore
-from .ports import AgentPort, ExtAgent, InProcessAgent
+from .ports import AgentPort, InProcessAgent
 from .replay_alarms import ReplayAlarmSource
 from .replay_clock import ReplayClock, ReplayClockSource, ReplayUnavailable
 from .report_store import ReportStore
@@ -59,10 +59,8 @@ def get_settings(request: Request) -> Settings:
     return request.app.state.settings
 
 
-def get_agent(settings: Annotated[Settings, Depends(get_settings)]) -> AgentPort:
-    """요청마다 새로 만든다(ExtAgent 가 그 요청의 run_log 를 들고 있다). WATT_AGENT_PLANNER 로 고른다."""
-    if settings.planner == "llm":
-        return ExtAgent(settings.ext_planner, settings.plan_prompt_version)
+def get_agent() -> AgentPort:
+    """요청마다 새로 만든다(그 요청의 run_log 를 들고 있다)."""
     return InProcessAgent()
 
 

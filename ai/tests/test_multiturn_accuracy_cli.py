@@ -53,9 +53,9 @@ def endpoint(monkeypatch):
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), _Server)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     _Server.received.clear()
-    monkeypatch.setenv("EXT_LLM_BASE_URL", f"http://127.0.0.1:{httpd.server_address[1]}/v1")
-    monkeypatch.setenv("EXT_LLM_MODEL", "fake")
-    monkeypatch.delenv("EXT_LLM_EXTRA_BODY", raising=False)
+    monkeypatch.setenv("LLM_BASE_URL", f"http://127.0.0.1:{httpd.server_address[1]}/v1")
+    monkeypatch.setenv("LLM_MODEL", "fake")
+    monkeypatch.delenv("LLM_EXTRA_BODY", raising=False)
     yield
     httpd.shutdown()
 

@@ -1,6 +1,6 @@
 """멀티턴 계획 정확도 CLI.
 
-- `run`: 평가셋 하나를 모델로 풀어 run JSON과 유형별 표(같은 이름의 .md)를 쓴다. 접속정보는 `EXT_LLM_*` 환경변수
+- `run`: 평가셋 하나를 모델로 풀어 run JSON과 유형별 표(같은 이름의 .md)를 쓴다. 접속정보는 `LLM_*` 환경변수
 - `report`: 저장된 run 여러 개 → 비교 표와 run별 유형표
 """
 
@@ -12,10 +12,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from watt_ai.eval.plan_accuracy.client import OpenAIToolClient
+from watt_ai.agent.config import llm_settings
+from watt_ai.eval.plan_accuracy.client import EVAL_TIMEOUT_S, OpenAIToolClient
 from watt_ai.eval.plan_accuracy.normalize import Normalizer
 from watt_ai.eval.plan_accuracy.runner import redact_endpoint
-from watt_ai.ext.config import ext_llm_settings
 from watt_ai.ext.finetune.profile import load_profile
 from watt_ai.ext.finetune.prompt import system_prompt
 from watt_ai.ext.finetune.vocab import load_vocabulary
@@ -37,7 +37,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
     conversations = take(dataset.conversations, args.limit)
     vocab = load_vocabulary()
     prompt = system_prompt(vocab, args.prompt_version)
-    settings = ext_llm_settings()
+    settings = llm_settings(default_timeout_s=EVAL_TIMEOUT_S)
     client = OpenAIToolClient(settings, thinking=False, profile=load_profile(args.profile))
     meta: dict[str, Any] = {
         "label": args.label,

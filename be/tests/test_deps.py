@@ -4,8 +4,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from watt_be.deps import check_ext_llm
-from watt_be.settings import ExtLLMSettings
+from watt_ai.agent.config import LLMSettings
+from watt_be.deps import check_llm
 
 
 @pytest.fixture
@@ -27,14 +27,14 @@ def models_server():
     server.shutdown()
 
 
-def test_ext_llm_ok_when_model_served(models_server):
-    assert check_ext_llm(ExtLLMSettings(models_server, "served-model", ""))["status"] == "ok"
+def test_llm_ok_when_model_served(models_server):
+    assert check_llm(LLMSettings(models_server, "served-model", ""))["status"] == "ok"
 
 
-def test_ext_llm_error_when_model_missing(models_server):
-    result = check_ext_llm(ExtLLMSettings(models_server, "other-model", ""))
+def test_llm_error_when_model_missing(models_server):
+    result = check_llm(LLMSettings(models_server, "other-model", ""))
     assert result["status"] == "error" and result["detail"] == "서버에 모델이 없음"
 
 
-def test_ext_llm_error_without_settings():
-    assert check_ext_llm(ExtLLMSettings("", "", ""))["status"] == "error"
+def test_llm_error_without_settings():
+    assert check_llm(LLMSettings("", "", ""))["status"] == "error"

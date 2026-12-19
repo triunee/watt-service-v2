@@ -7,8 +7,7 @@ from pathlib import Path
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "llm_check.py"
-GPU = "http://gpu.invalid/v1"
-NPU = "http://npu.invalid/v1"
+BASE = "http://llm.invalid/v1"
 
 
 @pytest.fixture()
@@ -17,98 +16,84 @@ def check(monkeypatch):
     module = importlib.util.module_from_spec(spec)
     monkeypatch.setitem(sys.modules, "llm_check", module)
     spec.loader.exec_module(module)
-    for name in ("LLM_COMPOSER_MODEL", "EXT_LLM_REASONING_EFFORT", "EXT_LLM_API_KEY", "LLM_TEMPERATURE"):
+    for name in ("LLM_COMPOSER_MODEL", "LLM_EXTRA_BODY", "LLM_TEMPERATURE"):
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("LLM_BASE_URL", GPU)
-    monkeypatch.setenv("LLM_MODEL", "gpu-model")
-    monkeypatch.setenv("LLM_API_KEY", "grading-key")
-    monkeypatch.setenv("LLM_REASONING_EFFORT", "none")
-    monkeypatch.setenv("EXT_LLM_BASE_URL", NPU)
-    monkeypatch.setenv("EXT_LLM_MODEL", "npu-model")
+    monkeypatch.setenv("LLM_BASE_URL", BASE + "/")
+    monkeypatch.setenv("LLM_MODEL", "some-model")
+    monkeypatch.setenv("LLM_API_KEY", "some-key")
     return module
 
 
-def _fake_servers(sent: list, npu_models=("npu-model",), message=None):
-    """sent에 (url, 키, payload, timeout)을 남긴다."""
+def _fake_server(sent: list, models=("some-model",), message=None):
+    """sent에 (url, 키, payload)를 남긴다."""
 
     def fake(url, api_key, payload=None, timeout=300):
-        sent.append((url, api_key, payload, timeout))
-        if url == "http://gpu.invalid/api/version":
-            return {"version": "0.0"}
-        if url.endswith("/api/version"):
-            raise OSError("404")
-        if url == f"{GPU}/models":
-            return {"data": [{"id": "gpu-model"}]}
-        if url == f"{NPU}/models":
-            return {"data": [{"id": m} for m in npu_models]}
+        sent.append((url, api_key, payload))
+        if url == f"{BASE}/models":
+            return {"data": [{"id": m} for m in models]}
         return {"choices": [{"message": message or {"content": "2"}}]}
 
     return fake
 
 
-def _chats(sent: list) -> dict:
-    return {url: payload for url, _key, payload, _t in sent if url.endswith("/chat/completions")}
-
-
-def test_reasoning_effort_sent_only_to_ollama(check, monkeypatch, capsys):
+def test_sends_the_same_options_as_the_app(check, monkeypatch, capsys):
+    monkeypatch.setenv("LLM_EXTRA_BODY", '{"reasoning_effort": "none"}')
     sent: list = []
-    monkeypatch.setattr(check, "_request", _fake_servers(sent))
+    monkeypatch.setattr(check, "_request", _fake_server(sent))
     assert check.main() == 0
-    chats = _chats(sent)
-    assert chats[f"{GPU}/chat/completions"]["reasoning_effort"] == "none"
-    assert "reasoning_effort" not in chats[f"{NPU}/chat/completions"]
-    captured = capsys.readouterr()
-    assert "[Ollama]" in captured.out and "Ollama 아님" in captured.out
-    assert "reasoning_effort=none: Ollama 서버가 아니라 보내지 않음" in captured.err
+    (_, models_key, _), (url, key, payload) = sent
+    assert url == f"{BASE}/chat/completions" and models_key == key == "some-key"
+    assert payload["model"] == "some-model" and payload["reasoning_effort"] == "none" and payload["temperature"] == 0
+    assert "LLM_CHECK_OK" in capsys.readouterr().out
 
 
-def test_explicit_ext_effort_dropped_with_warning(check, monkeypatch, capsys):
-    monkeypatch.setenv("EXT_LLM_REASONING_EFFORT", "low")
+@pytest.mark.parametrize("raw", ["", "{}"])
+def test_no_options_sends_nothing_extra(check, monkeypatch, raw):
+    monkeypatch.setenv("LLM_EXTRA_BODY", raw)
     sent: list = []
-    monkeypatch.setattr(check, "_request", _fake_servers(sent))
+    monkeypatch.setattr(check, "_request", _fake_server(sent))
     assert check.main() == 0
-    assert "reasoning_effort" not in _chats(sent)[f"{NPU}/chat/completions"]
-    assert "reasoning_effort=low" in capsys.readouterr().err
+    assert set(sent[1][2]) == {"model", "messages", "temperature"}
 
 
-def test_grading_key_not_sent_to_ext_host(check, monkeypatch):
+@pytest.mark.parametrize("raw", ["{", "[1]"])
+def test_bad_options_fail_before_any_request(check, monkeypatch, capsys, raw):
+    monkeypatch.setenv("LLM_EXTRA_BODY", raw)
     sent: list = []
-    monkeypatch.setattr(check, "_request", _fake_servers(sent))
-    assert check.main() == 0
-    assert {key for url, key, _p, _t in sent if url.startswith("http://npu.invalid")} == {""}
-    assert {key for url, key, _p, _t in sent if url.startswith("http://gpu.invalid")} == {"grading-key"}
-
-    monkeypatch.setenv("EXT_LLM_API_KEY", "ext-key")
-    sent.clear()
-    assert check.main() == 0
-    assert {key for url, key, _p, _t in sent if url.startswith("http://npu.invalid")} == {"ext-key"}
+    monkeypatch.setattr(check, "_request", _fake_server(sent))
+    assert check.main() == 1 and sent == []
+    assert "LLM_EXTRA_BODY" in capsys.readouterr().err
 
 
-def test_ext_inherits_grading_key_when_same_server(check, monkeypatch):
-    monkeypatch.delenv("EXT_LLM_BASE_URL")
-    monkeypatch.setenv("EXT_LLM_MODEL", "gpu-model")
-    monkeypatch.setenv("EXT_LLM_API_KEY", "ignored")
-    targets = check._targets()
-    assert {t[4] for t in targets} == {"grading-key"}
+@pytest.mark.parametrize("name", ["LLM_BASE_URL", "LLM_MODEL"])
+def test_missing_setting_fails(check, monkeypatch, capsys, name):
+    monkeypatch.setenv(name, "")
+    assert check.main() == 1
+    assert name in capsys.readouterr().err
 
 
-def test_probe_uses_short_timeout(check, monkeypatch):
+def test_composer_model_is_checked_when_set(check, monkeypatch):
+    monkeypatch.setenv("LLM_COMPOSER_MODEL", "writer")
     sent: list = []
-    monkeypatch.setattr(check, "_request", _fake_servers(sent))
+    monkeypatch.setattr(check, "_request", _fake_server(sent, models=("some-model", "writer")))
     assert check.main() == 0
-    probes = [t for url, _k, _p, t in sent if url.endswith("/api/version")]
-    assert probes and all(t == check.PROBE_TIMEOUT_S for t in probes)
+    assert [payload["model"] for _url, _key, payload in sent[1:]] == ["some-model", "writer"]
 
 
 def test_counts_reasoning_content(check, monkeypatch, capsys):
     message = {"content": "2", "reasoning_content": "생각" * 5}
-    monkeypatch.setattr(check, "_request", _fake_servers([], message=message))
+    monkeypatch.setattr(check, "_request", _fake_server([], message=message))
     assert check.main() == 0
     assert "thinking 10자" in capsys.readouterr().out
 
 
-def test_missing_model_hint_is_server_neutral(check, monkeypatch, capsys):
-    monkeypatch.setattr(check, "_request", _fake_servers([], npu_models=()))
+def test_missing_model_fails_with_server_neutral_hint(check, monkeypatch, capsys):
+    monkeypatch.setattr(check, "_request", _fake_server([], models=()))
     assert check.main() == 1
     err = capsys.readouterr().err
     assert "서버 모델 목록에 없음" in err and "ollama" not in err.lower()
+
+
+def test_empty_answer_fails(check, monkeypatch):
+    monkeypatch.setattr(check, "_request", _fake_server([], message={"content": ""}))
+    assert check.main() == 1

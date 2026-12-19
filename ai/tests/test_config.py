@@ -2,12 +2,15 @@ import pytest
 
 from watt_ai.agent.config import llm_settings
 
-ENV = ("LLM_BASE_URL", "LLM_MODEL", "LLM_API_KEY", "LLM_TEMPERATURE", "LLM_TOOL_MODEL", "LLM_COMPOSER_MODEL")
+ENV = (
+    *("LLM_BASE_URL", "LLM_MODEL", "LLM_API_KEY", "LLM_TEMPERATURE"),
+    *("LLM_TIMEOUT_S", "LLM_EXTRA_BODY", "LLM_COMPOSER_MODEL"),
+)
 
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch):
-    for name in (*ENV, "LLM_VERIFIER_MODEL", "LLM_TIMEOUT_S", "LLM_EXTRA_BODY"):
+    for name in ENV:
         monkeypatch.delenv(name, raising=False)
 
 
@@ -17,32 +20,29 @@ def test_empty_env_disables_llm():
     assert settings.temperature == 0
 
 
-def test_role_models_fall_back_to_base_model(monkeypatch):
-    # 평가자는 LLM_* 4개만 넘길 수 있다 → 역할별 값이 없어도 기본 모델로 동작해야 한다
+def test_address_and_model_are_enough(monkeypatch):
     monkeypatch.setenv("LLM_BASE_URL", "http://llm.example/v1/")
     monkeypatch.setenv("LLM_MODEL", "base-model")
     settings = llm_settings()
-    assert settings.enabled and settings.base_url == "http://llm.example/v1"
-    assert {role: settings.model_for(role) for role in ("tool", "composer", "verifier")} == {
-        "tool": "base-model",
-        "composer": "base-model",
-        "verifier": "base-model",
-    }
+    assert settings.enabled and settings.base_url == "http://llm.example/v1" and settings.model == "base-model"
+    assert settings.composer_model == ""  # 요약을 다듬는 모델은 LLM_MODEL로 대신하지 않는다
 
 
-def test_role_model_overrides(monkeypatch):
-    monkeypatch.setenv("LLM_MODEL", "base-model")
-    monkeypatch.setenv("LLM_TOOL_MODEL", "tool-model")
-    monkeypatch.setenv("LLM_COMPOSER_MODEL", "writer-model")
-    settings = llm_settings()
-    assert settings.model_for("tool") == "tool-model"
-    assert settings.model_for("composer") == "writer-model"
-    assert settings.model_for("verifier") == "base-model"
+def test_reads_given_mapping_instead_of_process_env(monkeypatch):
+    monkeypatch.setenv("LLM_MODEL", "process-model")
+    assert llm_settings({"LLM_MODEL": " given ", "LLM_TEMPERATURE": "0.3"}).model == "given"
 
 
-def test_unknown_role_is_rejected():
-    with pytest.raises(ValueError):
-        llm_settings().model_for("planner")
+def test_default_timeout_applies_only_when_unset():
+    assert llm_settings({}).timeout_s == 60
+    assert llm_settings({}, default_timeout_s=120).timeout_s == 120
+    assert llm_settings({"LLM_TIMEOUT_S": "20"}, default_timeout_s=120).timeout_s == 20
+
+
+def test_old_names_are_not_read():
+    """예전 이름이 남아 있어도 조용히 섞이지 않는다."""
+    old = {"EXT_LLM_BASE_URL": "http://old/v1", "EXT_LLM_MODEL": "old", "EXT_LLM_EXTRA_BODY": '{"top_p": 1}'}
+    assert llm_settings(old) == llm_settings({})
 
 
 def test_extra_body_is_empty_by_default():

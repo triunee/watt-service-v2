@@ -20,14 +20,13 @@ TOOLS = [{"type": "function", "function": {"name": "get_x", "parameters": {"type
 MESSAGES = [{"role": "user", "content": "합성 질문"}]
 
 
-def settings(base_url, *, timeout_s=5.0, api_key="", role_models=None, extra_body=None):
+def settings(base_url, *, timeout_s=5.0, api_key="", extra_body=None):
     return LLMSettings(
         base_url=base_url,
         model="base-model",
         api_key=api_key,
         temperature=0.0,
         timeout_s=timeout_s,
-        role_models=role_models or {},
         extra_body=extra_body or {},
     )
 
@@ -113,12 +112,6 @@ def closed_port_url():
 def test_requires_configured_settings():
     with pytest.raises(ValueError):
         OpenAIChatClient(settings(""))
-
-
-def test_role_selects_model_via_model_for():
-    s = settings("http://llm.invalid/v1", role_models={"tool": "tool-model"})
-    assert OpenAIChatClient(s, role="tool").model == "tool-model"
-    assert OpenAIChatClient(s, role="composer").model == "base-model"
 
 
 def test_request_body_is_exactly_what_the_server_needs(serve):

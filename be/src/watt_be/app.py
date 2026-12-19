@@ -45,7 +45,7 @@ from .api_common import (  # get_agent·get_current_user 는 테스트가 여기
     get_user_store,
 )
 from .catalog import PgDataCatalog
-from .deps import check_db, check_ext_llm
+from .deps import check_db, check_llm
 from .documents import PgDocumentStore
 from .history import HistoryStore, PgHistoryStore, QaRecord, StoredRecord
 from .login_limit import LoginLimiter
@@ -81,7 +81,7 @@ class HistoryItem(BaseModel):
     status: str | None = Field(description="06 status. 답을 만들지 못했으면 null")
     error_code: str | None
     model: str | None = Field(description="답의 meta.model")
-    ext_llm_model: str | None = Field(description="api에 설정된 확장 모델")
+    ext_llm_model: str | None = Field(description="api에 설정된 모델(LLM_MODEL)")
     elapsed_ms: int
     user_login: str = Field(description="물은 사람 로그인 ID")
     user_name: str = Field(description="물은 사람 이름(질의 시점)")
@@ -168,13 +168,13 @@ def create_app() -> FastAPI:
     def health() -> dict[str, str]:
         return {"status": "ok", "answer_schema": SCHEMA_VERSION}
 
-    @app.get("/api/health/deps", tags=["system"], summary="DB·확장 LLM 연결 점검(시연 전 확인용)")
+    @app.get("/api/health/deps", tags=["system"], summary="DB·LLM 연결 점검(시연 전 확인용)")
     def health_deps(
         settings: Annotated[Settings, Depends(get_settings)],
         store: Annotated[HistoryStore | None, Depends(get_store)],
         users: Annotated[UserStore | None, Depends(get_user_store)],
     ) -> dict[str, Any]:
-        checks = {"db": check_db(store), "users": check_db(users), "ext_llm": check_ext_llm(settings.ext_llm)}
+        checks = {"db": check_db(store), "users": check_db(users), "llm": check_llm(settings.llm)}
         ok = all(c["status"] == "ok" for c in checks.values())
         return {"status": "ok" if ok else "degraded", "auth_mode": settings.auth.mode, **checks}
 
@@ -200,7 +200,7 @@ def create_app() -> FastAPI:
             "user": user,
             "auth_method": settings.auth.mode,
             "answer_schema": SCHEMA_VERSION,
-            "ext_llm_model": settings.ext_llm.model,
+            "ext_llm_model": settings.llm.model,
         }
         try:
             answer = agent.ask(query_id, body.question)

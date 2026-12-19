@@ -1,7 +1,6 @@
-# RNGD(NPU) 서빙 — 확장 경로 `EXT_LLM_*`
+# RNGD(NPU) 서빙
 
-furiosa-llm의 OpenAI 호환 엔드포인트를 **확장 경로**(`EXT_LLM_*`)에 연결한다.
-채점 경로(`LLM_*`)는 GPU(Ollama) 그대로 두고, 이 폴더의 어떤 것도 채점 경로에서 쓰지 않는다.
+furiosa-llm의 OpenAI 호환 엔드포인트를 시연 앱에 연결한다. `LLM_BASE_URL`·`LLM_MODEL`만 바꾸면 되고 코드는 그대로다.
 주소·모델·키는 `.env`에만 둔다. 이 문서와 코드에는 실제 값을 쓰지 않는다.
 
 측정 결과(비교표)는 이 저장소에 커밋하지 않는다. PR 본문과 결정로그(DEC)에 붙인다.
@@ -79,7 +78,7 @@ furiosa-llm serve furiosa-ai/Llama-3.3-70B-Instruct-FP8-dynamic \
 ```
 - 서버는 원격이므로 접속은 SSH 터널로 한다(DEC-20261028-01, 2절).
 
-## 2. 확장 경로 연결과 `llm_check`
+## 2. 시연 앱 연결과 `llm_check`
 
 **SSH 터널(노트북에서 실행).** `make llm-check`는 컨테이너 안에서 `host.docker.internal`로 접속하므로,
 터널은 컨테이너에서 닿되 LAN에는 열리지 않는 주소에 연다. 로컬 8000은 api가 쓰므로 8001을 쓴다.
@@ -96,21 +95,20 @@ ssh -N -o ExitOnForwardFailure=yes -L <바인드 주소>:8001:localhost:<serve �
 > 주의: **`0.0.0.0`에 열지 않는다.** furiosa-llm은 키 없이 뜨므로, 맥에서는 LAN·공용 와이파이에 그대로 열리고
 > WSL2 mirrored 모드도 LAN에 열린다. LAN에 여는 것은 SSH 하나뿐이라는 원칙을 따른다(DEC-20261028-01). 측정이 끝나면 터널을 끈다.
 
-`.env`에 확장 경로만 넣는다(`LLM_*`는 바꾸지 않는다).
+`.env`의 LLM 설정을 바꾼다.
 
 ```bash
-EXT_LLM_BASE_URL=http://host.docker.internal:8001/v1
-EXT_LLM_MODEL=<serve가 /v1/models에 내는 id 그대로>   # 예: furiosa-ai/Qwen3-8B-FP8
-EXT_LLM_REASONING_EFFORT=        # 비워 둔다
-EXT_LLM_API_KEY=                 # 서버에 키가 없으면 비워 둔다. 비우면 키를 보내지 않는다(LLM_API_KEY를 물려받지 않음)
+LLM_BASE_URL=http://host.docker.internal:8001/v1
+LLM_MODEL=<serve가 /v1/models에 내는 id 그대로>   # 예: furiosa-ai/Qwen3-8B-FP8
+LLM_EXTRA_BODY={}                # 비우면 Ollama용 기본값(reasoning_effort)을 보내므로 {} 로 적는다
+LLM_API_KEY=                 # 서버에 키가 없으면 비워 둔다
 ```
 
 ```bash
 make llm-check
 ```
 
-- `models @ <주소> [OpenAI 호환(Ollama 아님)]: <모델 id>`가 나오고 `[확장 EXT_LLM_MODEL] … reasoning_effort=보내지 않음`이면 연결된 것이다.
-- `reasoning_effort`는 Ollama 서버에만 보낸다(주소 루트의 `/api/version` 응답으로 판별). RNGD에는 채점값(`none`)을 물려받아도 보내지 않는다.
+- `models @ <주소>: <모델 id>`와 `요청 옵션: {}`가 나오고 끝에 `LLM_CHECK_OK`면 연결된 것이다. `thinking 0자`여야 thinking이 꺼진 것이다.
 - 출력(주소는 가림)을 PR 본문 "llm_check 연결 기록"에 붙인다.
 
 ## 3. 측정 방법 (`bench.py`)
@@ -128,8 +126,8 @@ scp -P <SSH 포트> -r ai/serving/rngd <계정>@<서버>:rngd
 
 | 변수 | 뜻 |
 |---|---|
-| `BENCH_BASE_URL`·`BENCH_MODEL` | 대상(비우면 `EXT_LLM_*`) |
-| `BENCH_API_KEY` | 키(비우면 `EXT_LLM_API_KEY`. 채점 키 `LLM_API_KEY`는 쓰지 않는다) |
+| `BENCH_BASE_URL`·`BENCH_MODEL` | 대상(비우면 `LLM_*`) |
+| `BENCH_API_KEY` | 키(비우면 `LLM_API_KEY`) |
 | `BENCH_LABEL` | 결과 이름. 표의 "대상" 열 (예: `gpu-ollama-8b`, `npu-qwen3-8b-1`) |
 | `BENCH_DEVICE` | `npu`(furiosa-smi) · `gpu`(nvidia-smi) · `none` |
 | `BENCH_POWER_CMD`·`BENCH_POWER_MATCH` | 전력 명령 직접 지정 · 더할 줄 정규식(선택) |
@@ -168,10 +166,10 @@ python3 ai/serving/rngd/bench.py --summary
 시작 시각이 완전히 겹치지 않으면 합계는 상한값이므로 그렇게 적는다. 전력은 프로세스 하나에서만 재거나 `BENCH_DEVICE=none`으로 끈다.
 결과는 `out/bench/<label>-<시각>.json`(gitignore)에 쌓인다.
 
-## 4. 파인튜닝 병합 모델 → FP8 → `fxb build` → 서빙 → `EXT_LLM_*` → `llm_check`
+## 4. 파인튜닝 병합 모델 → FP8 → `fxb build` → 서빙 → `LLM_*` → `llm_check`
 
 도구 계획 LoRA를 병합한 모델(`ai/finetune/merge.py` 출력, BF16)을 RNGD에 올리는 순서다. 전체 실행 순서는 `ai/finetune/RUNBOOK.md`.
-채점 경로(`LLM_*`)는 그대로 두고 확장 경로로만 연결한다. 병합본·FP8·FXB는 커밋하지 않는다(HF private·MinIO).
+병합본·FP8·FXB는 커밋하지 않는다(HF private·MinIO).
 
 **왜 FP8인가.** `fxb build` 레지스트리에는 Qwen3-8B가 FP8(공식 블록 FP8 형식)으로만 등록돼 있다.
 dry-run에서 BF16 베이스 `Qwen/Qwen3-8B`는 `no model registry entry … quant_method=None`으로 실패했고,
@@ -226,11 +224,12 @@ furiosa-llm serve <FXB 출력>/merged_e1_fp8 --devices "npu:4" --host 127.0.0.1 
   --reasoning-parser qwen3 --default-chat-template-kwargs '{"enable_thinking": false}'
 ```
 
-**4-4. 확장 경로 연결과 `llm_check`.** 2절과 같다(SSH 터널 → `.env`의 `EXT_LLM_*`만 바꿈).
+**4-4. 시연 앱 연결과 `llm_check`.** 2절과 같다(SSH 터널 → `.env`의 `LLM_*`를 바꿈).
 
 ```bash
-EXT_LLM_BASE_URL=http://host.docker.internal:8001/v1
-EXT_LLM_MODEL=<serve가 /v1/models에 내는 id 그대로>
+LLM_BASE_URL=http://host.docker.internal:8001/v1
+LLM_MODEL=<serve가 /v1/models에 내는 id 그대로>
+LLM_EXTRA_BODY={}
 make llm-check                                # models에 새 모델 id, thinking 0자, 도구 호출 성공이면 연결된 것
 ```
 

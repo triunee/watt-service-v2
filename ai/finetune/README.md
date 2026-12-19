@@ -4,8 +4,8 @@
 
 ## 인프라 구성 — GPU에서 학습, NPU에서 서빙
 
-채점 경로(`run_batch.py`, 노트북 Ollama, `LLM_*`)는 그대로 두고, RunPod GPU와 RNGD는 확장 경로(`EXT_LLM_*`)에만 쓴다.
-전체 실행 순서와 명령은 [RUNBOOK.md](RUNBOOK.md), RNGD 컴파일·서빙 절차는 [`ai/serving/rngd/README.md` 4절](../serving/rngd/README.md#4-파인튜닝-병합-모델--fp8--fxb-build--서빙--ext_llm_--llm_check)을 따른다.
+노트북 Ollama, RunPod GPU, RNGD 모두 OpenAI 호환 서버라 `LLM_BASE_URL`·`LLM_MODEL`만 바꿔 쓴다. 아래 표와 그림의 "채점"·"확장"은 PoC 때 구분이다.
+전체 실행 순서와 명령은 [RUNBOOK.md](RUNBOOK.md), RNGD 컴파일·서빙 절차는 [`ai/serving/rngd/README.md` 4절](../serving/rngd/README.md#4-파인튜닝-병합-모델--fp8--fxb-build--서빙--llm_--llm_check)을 따른다.
 
 | 환경 | 역할 | 경로 |
 |---|---|---|
@@ -52,7 +52,7 @@ flowchart LR
     MERGE -- "업로드" --> ART
     ART -- "다운로드" --> BUILD
     BUILD --> SERVE --> NEVAL
-    API -- "EXT_LLM_* · SSH 터널" --> SERVE
+    API -- "LLM_* · SSH 터널" --> SERVE
     FE --> API
 ```
 
@@ -163,7 +163,7 @@ python ai/finetune/quantize_fp8.py verify --candidate <베이스를 양자화한
 
 ## 3. 도구 계획 정확도 평가 (파인튜닝 전후·모델 비교)
 
-같은 코드로 OpenAI 호환 엔드포인트면 어디든 잰다(Ollama·GPU vLLM·RNGD furiosa-llm). 접속정보는 `EXT_LLM_*`(`.env`)로만 넘긴다.
+같은 코드로 OpenAI 호환 엔드포인트면 어디든 잰다(Ollama·GPU vLLM·RNGD furiosa-llm). 접속정보는 `LLM_*` 환경변수로만 넘긴다(셸에서 준다. `.env`는 읽지 않는다).
 평가 세트: 합성 홀드아웃(`out/finetune/eval.jsonl`, 정답 호출 있음)과 공개 질문(평가 전용, 정답 호출 없음 → 스키마 유효·거부·응답시간만).
 
 **Pod에서 베이스 Qwen3-8B부터** (vLLM, 학습 데이터와 같은 hermes 파서·thinking 꺼짐):
@@ -171,15 +171,15 @@ python ai/finetune/quantize_fp8.py verify --candidate <베이스를 양자화한
 ```bash
 vllm serve Qwen/Qwen3-8B --revision <커밋> --host 127.0.0.1 --port 8000 \
   --enable-auto-tool-choice --tool-call-parser hermes --reasoning-parser qwen3
-export EXT_LLM_BASE_URL=http://127.0.0.1:8000/v1 EXT_LLM_MODEL=Qwen/Qwen3-8B EXT_LLM_TEMPERATURE=0
+export LLM_BASE_URL=http://127.0.0.1:8000/v1 LLM_MODEL=Qwen/Qwen3-8B LLM_TEMPERATURE=0
 
 uv run python -m watt_ai.eval.plan_accuracy run --dataset synthetic --data out/finetune --label base-bf16-gpu --out out/plan_accuracy/base_bf16_gpu_synthetic.json
 uv run python -m watt_ai.eval.plan_accuracy run --dataset public    --data out/finetune --label base-bf16-gpu --out out/plan_accuracy/base_bf16_gpu_public.json
 ```
 
 파인튜닝 후의 비교 경로(BF16·FP8, GPU·RNGD, 관문)는 위 [인프라 구성](#인프라-구성--gpu에서-학습-npu에서-서빙) 절, 실행 명령은 [RUNBOOK.md](RUNBOOK.md) 3~5단계.
-RNGD: [`ai/serving/rngd/README.md`](../serving/rngd/README.md)대로 띄우고 `EXT_LLM_BASE_URL`·`EXT_LLM_MODEL`만 바꾼다(코드 변경 없음).
-Ollama: `EXT_LLM_BASE_URL=http://<호스트>:11434/v1`. thinking 끄는 옵션은 서버마다 달라 `EXT_LLM_EXTRA_BODY`로 넘긴다.
+RNGD: [`ai/serving/rngd/README.md`](../serving/rngd/README.md)대로 띄우고 `LLM_BASE_URL`·`LLM_MODEL`만 바꾼다(코드 변경 없음).
+Ollama: `LLM_BASE_URL=http://<호스트>:11434/v1`. thinking 끄는 옵션은 서버마다 달라 `LLM_EXTRA_BODY`로 넘긴다.
 
 비교표:
 

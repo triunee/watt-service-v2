@@ -11,13 +11,13 @@
     8 no_calls               실패한 호출 없이 계획이 빔
 
 LLM 설정(`LLM_BASE_URL`·`LLM_MODEL`)이 비면 주 계획기는 접속 실패(`connection`)로 끝나고 예비 경로로 간다.
-요약 서술 LLM은 `LLM_COMPOSER_MODEL`을 지정했을 때만 쓴다(확장용 구성). 비면 템플릿 요약이다(채점용 구성).
+요약을 다듬는 LLM은 `LLM_COMPOSER_MODEL`을 지정했을 때만 쓴다. 비면 템플릿 요약이다(DEC-20261218-01, 비워 둔다).
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from watt_data.query.frames import Frames, load_frames
@@ -137,14 +137,14 @@ def llm_planner(frames: Frames, settings: LLMSettings) -> Planner:
     if not settings.enabled:
         return UnconfiguredPlanner()
     prompt = plan_prompt(facility_rows(frames), (SUPPORTED_START, SUPPORTED_END))
-    return LLMPlanner(OpenAIChatClient(settings, role="tool"), prompt, tool_definitions())
+    return LLMPlanner(OpenAIChatClient(settings), prompt, tool_definitions())
 
 
 def composer_for(settings: LLMSettings) -> Composer | None:
-    """`LLM_COMPOSER_MODEL`이 비면 None(템플릿). 기본 모델로 대신하지 않는다 — 채점용 구성은 템플릿(DEC-20261103-02)."""
-    if not (settings.enabled and settings.role_models.get("composer")):
+    """`LLM_COMPOSER_MODEL`이 비면 None(템플릿). `LLM_MODEL`로 대신하지 않는다."""
+    if not (settings.enabled and settings.composer_model):
         return None
-    return LLMComposer.from_client(OpenAIChatClient(settings, role="composer"))
+    return LLMComposer.from_client(OpenAIChatClient(replace(settings, model=settings.composer_model)))
 
 
 def run_question(

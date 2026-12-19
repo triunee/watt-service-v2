@@ -17,7 +17,7 @@ from typing import Any
 from watt_contracts import load_schema, schema_path
 from watt_data.paths import provided_files, public_questions_path
 
-from ..agent.config import ROLES, llm_settings
+from ..agent.config import llm_settings
 from ..core.planning.rules import QueryPlanner
 from .leakage import audit_generation_sources
 from .run_item import ERROR_KEYS, ROOT, TERMINAL_STATUSES, TIME_LIMIT_S, error_item, run_child
@@ -135,7 +135,7 @@ def _run_environment(before: dict[str, Any], after: dict[str, Any]) -> dict[str,
         "time_limit_s": TIME_LIMIT_S,
         "requested_llm_models": {
             "default": settings.model or None,
-            **{role: settings.role_models.get(role) or None for role in ROLES},
+            "composer": settings.composer_model or None,
         },
         "requested_llm_extra_body_keys": sorted(settings.extra_body),
     }
