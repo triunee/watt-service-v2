@@ -94,7 +94,7 @@ def test_valid_detail_is_filled_validated_and_timed(graph_frames):
     assert update["answer"]["answer_summary"] == original_summary
     assert schema_errors(update["answer"]) == []
     assert update["answer"]["meta"]["model"] == "fake-model+detail-model"
-    assert update["answer"]["meta"]["prompt_version"] == "plan_vX+detail_v1"
+    assert update["answer"]["meta"]["prompt_version"] == "plan_vX+detail_v2"
     assert stages.to_dict()["detail"] is not None and stages.to_dict()["detail"] > 0
     assert client.calls[0]["max_tokens"] == DETAIL_MAX_TOKENS
     assert client.calls[0]["tools"] == []
@@ -179,4 +179,4 @@ def test_detail_for_requires_explicit_detail_model():
     assert detail_for(LLMSettings("http://llm", "planner", detail_model=""), UsageMeter()) is None
     assert detail_for(LLMSettings("", "planner", detail_model="writer"), UsageMeter()) is None
     writer = detail_for(LLMSettings("http://llm", "planner", detail_model="writer"), UsageMeter())
-    assert writer is not None and writer.model == "writer" and writer.prompt_version == "detail_v1"
+    assert writer is not None and writer.model == "writer" and writer.prompt_version == "detail_v2"

@@ -22,7 +22,7 @@ from typing import Any, Protocol
 from ..core.detail import FactSheet, check, fill
 from .llm import ChatClient, LLMError
 
-CURRENT_DETAIL = "detail_v1"
+CURRENT_DETAIL = "detail_v2"
 DETAIL_MAX_TOKENS = 512  # 장황한 생성으로 인한 지연 폭증을 막는 출력 상한
 _USER_SPLIT = "\n---user---\n"
 LLM_OUTCOME = "llm"
