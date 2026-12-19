@@ -182,6 +182,18 @@ def test_every_ending_of_large_is_read(word):
     assert not has_wrong_relation(f"[[설비2]]가 [[2]]로 가장 {word}", BY_FACILITY)
 
 
+@pytest.mark.parametrize("word", ["비쌌고", "비쌉니다", "비싸며", "비싼 설비는"])
+def test_price_words_for_large_are_read(word):
+    assert has_wrong_relation(f"[[설비4]]가 [[4]]로 가장 {word}", BY_FACILITY)
+    assert not has_wrong_relation(f"[[설비2]]가 [[2]]로 가장 {word}", BY_FACILITY)
+
+
+@pytest.mark.parametrize("word", ["쌌습니다", "쌉니다", "싸고", "싼 설비는", "저렴합니다", "값쌌습니다"])
+def test_price_words_for_small_are_read(word):
+    assert has_wrong_relation(f"[[설비2]]가 [[2]]로 가장 {word}", BY_FACILITY)
+    assert not has_wrong_relation(f"[[설비4]]가 [[4]]로 가장 {word}", BY_FACILITY)
+
+
 @pytest.mark.parametrize("word", ["줄면서", "줄어", "급감했고", "급락했습니다"])
 def test_every_ending_of_decrease_is_read(word):
     assert has_wrong_relation(f"[[기간1]] 발전량은 [[1]]에서 [[기간2]] [[3]]로 {word}", TWO_MONTHS)
