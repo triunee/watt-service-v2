@@ -44,6 +44,7 @@ class TurnReply:
     kind: str  # answer | clarification(되묻기)
     prediction: Prediction
     state: Any = None  # 다음 턴 이력에 그대로 실린다(채점에는 쓰지 않는다)
+    extra: dict[str, Any] | None = None  # run JSON에 그대로 남길 채점 대상의 기록(채점에는 쓰지 않는다)
 
     def __post_init__(self) -> None:
         if self.kind == CLARIFICATION and self.prediction.calls:

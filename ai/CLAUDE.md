@@ -54,6 +54,7 @@ watt_ai/agent/
 ├─ stage_timing.py    처리 단계 시간(도구·응답·검증·상세 설명, `Trace.timing` → 검증로그 L3). 기록만, `logs/`·답 JSON에는 넣지 않음
 ├─ block_reason.py    답을 내지 못한 사유(코드·문장, stderr·로그 공용). 예외 원문은 넣지 않는다
 ├─ runlog.py          logs/ JSONL(문항당 1줄, `<output>/logs/run.jsonl`). `cli`에서만 부른다
+├─ dialogue/          바깥 그래프(멀티턴): understand → answer_turn → remember / clarify. 해석은 `core.dialogue`, 답은 안쪽 그래프(`answer_run`)를 함수로 한 번 부른다. 입구 `respond`(저장한 대화 상태 + 문장 → 새 상태 + 응답, 저장은 하지 않음)
 └─ config.py          환경변수
 ```
 

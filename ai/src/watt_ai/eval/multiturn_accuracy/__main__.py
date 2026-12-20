@@ -1,6 +1,8 @@
 """멀티턴 계획 정확도 CLI.
 
-- `run`: 평가셋 하나를 모델로 풀어 run JSON과 유형별 표(같은 이름의 .md)를 쓴다. 접속정보는 `LLM_*` 환경변수
+- `run`: 평가셋 하나를 풀어 run JSON과 유형별 표(같은 이름의 .md)를 쓴다. 접속정보는 `LLM_*` 환경변수
+  `--agent model`(기본)은 모델에 대화 이력을 그대로 넘기고, `--agent dialogue`는 서비스의 바깥 그래프
+  (해석·고쳐 쓰기·안쪽 그래프 전체, `WATT_DATA_DIR` 필요)를 거친 최종 계획을 잰다
 - `report`: 저장된 run 여러 개 → 비교 표와 run별 유형표
 """
 
@@ -13,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from watt_ai.agent.config import llm_settings
+from watt_ai.agent.dialogue import dialogue_context
 from watt_ai.eval.plan_accuracy.client import EVAL_TIMEOUT_S, OpenAIToolClient
 from watt_ai.eval.plan_accuracy.normalize import Normalizer
 from watt_ai.eval.plan_accuracy.runner import redact_endpoint
@@ -21,11 +24,14 @@ from watt_ai.ext.finetune.prompt import system_prompt
 from watt_ai.ext.finetune.vocab import load_vocabulary
 
 from .dataset import load_dataset, take
+from .dialogue_agent import DialogueAgent
 from .messages import FORMAT
 from .model_agent import ModelAgent
 from .modes import MODES
 from .report import markdown
 from .runner import run
+
+MODEL, DIALOGUE = "model", "dialogue"
 
 
 def _progress(mode: str, done: int, total: int) -> None:
@@ -38,22 +44,29 @@ def _cmd_run(args: argparse.Namespace) -> int:
     vocab = load_vocabulary()
     prompt = system_prompt(vocab, args.prompt_version)
     settings = llm_settings(default_timeout_s=EVAL_TIMEOUT_S)
-    client = OpenAIToolClient(settings, thinking=False, profile=load_profile(args.profile))
     meta: dict[str, Any] = {
         "label": args.label,
-        "profile": client.profile.name,
+        "agent": args.agent,
         "model": settings.model,
         "endpoint": redact_endpoint(settings.base_url),
         "temperature": settings.temperature,
         "extra_body_keys": sorted(settings.extra_body),
-        "chat_template_kwargs": client.chat_template_kwargs,
         "prompt_version": prompt.version,
-        "history_format": FORMAT,
         "dataset": {**dataset.info, "n": len(conversations)},
     }
+    if args.agent == DIALOGUE:
+        agent: Any = DialogueAgent(dialogue_context())
+        meta["history_format"] = "dialogue_state"
+    else:
+        if not args.profile:
+            raise SystemExit("--agent model에는 --profile이 필요하다")
+        client = OpenAIToolClient(settings, thinking=False, profile=load_profile(args.profile))
+        agent = ModelAgent(client, prompt.text, dataset.tools)
+        meta |= {"profile": client.profile.name, "chat_template_kwargs": client.chat_template_kwargs}
+        meta["history_format"] = FORMAT
     result = run(
         conversations,
-        ModelAgent(client, prompt.text, dataset.tools),
+        agent,
         Normalizer(dataset.tools, vocab.facility_infos()),
         modes=tuple(MODES) if args.mode == "both" else (args.mode,),
         meta=meta,
@@ -81,7 +94,8 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     r = sub.add_parser("run", help="한 모델·한 평가셋을 돌려 run JSON과 유형별 표를 쓴다")
     r.add_argument("--data", type=Path, required=True, help="멀티턴 생성기 출력 폴더")
-    r.add_argument("--profile", required=True, help="평가 대상 모델 프로필(ai/finetune/models/<이름>.toml)")
+    r.add_argument("--agent", choices=(MODEL, DIALOGUE), default=MODEL, help="model: 모델 단독, dialogue: 바깥 그래프")
+    r.add_argument("--profile", default=None, help="--agent model의 모델 프로필(ai/finetune/models/<이름>.toml)")
     r.add_argument("--label", required=True, help="표에 쓸 이름")
     r.add_argument("--mode", choices=(*MODES, "both"), default="both")
     r.add_argument("--prompt-version", default=None, help="계획 프롬프트 버전(생략하면 현재 버전)")

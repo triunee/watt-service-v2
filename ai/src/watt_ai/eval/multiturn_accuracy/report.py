@@ -172,7 +172,7 @@ def markdown(runs: Sequence[dict[str, Any]]) -> str:
         lines += [
             f"## {r['label']}",
             "",
-            f"- 모델 `{r['model']}`, 프로필 `{r['profile']}`, 프롬프트 {r['prompt_version']}, 이력 형식 {r['history_format']}",
+            f"- 모델 `{r['model']}`, 프로필 `{r.get('profile', r.get('agent', '-'))}`, 프롬프트 {r['prompt_version']}, 이력 형식 {r['history_format']}",
             f"- 평가셋 {d['name']}({d['version']}, 시드 {d['config']['seed']}) 대화 {d['n']}개, sha256 `{d['sha256'][:8]}`",
             "",
         ]

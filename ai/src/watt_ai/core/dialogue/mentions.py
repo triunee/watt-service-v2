@@ -13,7 +13,7 @@ from datetime import date
 
 from watt_data.query.selection import Period
 
-from ..hints import FacilityAliases, compact, month_numbers, parse_period, resolve_scope
+from ..hints import FacilityAliases, month_numbers, parse_period, resolve_scope
 from ..planning.metric_cover import question_metrics
 from ..planning.rules_plan import METRIC_LABELS
 from . import vocab
@@ -99,30 +99,11 @@ def _facilities(text: str, table: FacilityAliases, near: tuple[str, ...]) -> tup
     scope = resolve_scope(text, table)
     if scope.everything:
         return ()
-    named = (*scope.groups, *_drop_nested(scope.named, text, table))
+    named = (*scope.groups, *scope.named)
     if named:
         return named
     units = [int(a or b) for a, b in vocab.UNIT.findall(text)]
     return _by_unit(units, table, near) if units else None
-
-
-def _drop_nested(ids: tuple[str, ...], text: str, table: FacilityAliases) -> tuple[str, ...]:
-    """다른 설비의 더 긴 별칭 안에만 나온 설비를 뺀다("신보령 #2" 안의 "신보령").
-
-    단일 턴 힌트(`hints._aliases_in`)는 겹친 별칭을 둘 다 잡는다. 그쪽을 고치면 단일 턴 동작이 바뀌어 따로 고친다.
-    """
-    norm = compact(text)
-    spans: dict[str, list[tuple[int, int]]] = {}
-    for alias, facility_id in table.aliases.items():
-        if facility_id in ids and alias:
-            spans.setdefault(facility_id, []).extend((m.start(), m.end()) for m in re.finditer(re.escape(alias), norm))
-
-    def nested(facility_id: str) -> bool:
-        own = spans.get(facility_id, [])
-        others = [span for other, found in spans.items() if other != facility_id for span in found]
-        return bool(own) and all(any(a <= s and e <= b and b - a > e - s for a, b in others) for s, e in own)
-
-    return tuple(f for f in ids if not nested(f))
 
 
 def _by_unit(units: list[int], table: FacilityAliases, near: tuple[str, ...]) -> tuple[str, ...] | None:
