@@ -4,6 +4,7 @@
 - add(e4): 평가(eval·eval_count)는 replace 경로로 그대로 만들어 질문·정답이 e3와 같다. 학습은
   개수 표현 없이 train_size를 채운 본체(= e2 학습)에 replace 경로의 개수 표현 샘플을 더하고, 추가 샘플을 얹는다.
   학습 문장은 eval·eval_count 문장과 겹치지 않게 뽑는다.
+- add + boost_size(e5): 위 학습 뒤에 2차 보강 샘플(`templates/boost.py`)을 `BOOST_QUOTA` 비율로 붙인다. 앞부분은 e4v2와 같다.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from .count_eval import generate_count_eval
 from .generate import CallChecker, Generated, GenerationConfig, Reject, Sample, _draw, _seeded, generate
 from .slots import SlotSampler
 from .templates import TEMPLATES, Template
+from .templates.boost import BOOST_QUOTA
 from .templates.counted import COUNT_GROUP
 from .templates.extras import GHOST_GROUP, KEEP_NAME_GROUP
 from .vocab import Vocabulary
@@ -45,11 +47,13 @@ def _extras(
     size: int,
     taken: set[str],
     reject: Reject | None,
+    purpose: str = "extra",
+    seed: int = 0,
 ) -> list[Sample]:
     if size <= 0:
         return []
     pool = [t for t in templates.values() if t.group == group]
-    rng = _seeded(config.seed, f"extra:{group}")
+    rng = _seeded(seed or config.seed, f"{purpose}:{group}")
 
     def accept(template, question, calls, _used, alternatives) -> Sample | None:
         if question in taken or (reject is not None and reject(question)):
@@ -64,6 +68,16 @@ def _extras(
     return drawn
 
 
+def boost_sizes(total: int) -> dict[str, int]:
+    """보강 건수를 `BOOST_QUOTA` 비율로 나눈다(나머지는 큰 순서로 1건씩). 합 560이면 표 그대로."""
+    weight = sum(BOOST_QUOTA.values())
+    sizes = {group: total * share // weight for group, share in BOOST_QUOTA.items()}
+    rest = sorted(BOOST_QUOTA, key=lambda g: (-(total * BOOST_QUOTA[g] % weight), g))
+    for group in rest[: total - sum(sizes.values())]:
+        sizes[group] += 1
+    return sizes
+
+
 def build_datasets(
     vocab: Vocabulary,
     config: GenerationConfig,
@@ -72,8 +86,8 @@ def build_datasets(
 ) -> Datasets:
     if config.count_mode not in COUNT_MODES:
         raise ValueError(f"count_mode는 {COUNT_MODES} 중 하나: {config.count_mode!r}")
-    if config.count_mode == "replace" and (config.keep_name_size or config.ghost_size):
-        raise ValueError("keep_name_size·ghost_size는 count_mode=add에서만 쓴다")
+    if config.count_mode == "replace" and (config.keep_name_size or config.ghost_size or config.boost_size):
+        raise ValueError("keep_name_size·ghost_size·boost_size는 count_mode=add에서만 쓴다")
     legacy = generate(vocab, config, templates, reject)
     existing = {s.question for s in [*legacy.train, *legacy.eval]}
     eval_count, rejected_count = generate_count_eval(vocab, config, templates, existing, reject)
@@ -92,7 +106,12 @@ def build_datasets(
     taken = {s.question for s in [*base.train, *counted]} | evaluation
     keep = _extras(vocab, config, templates, legacy, KEEP_NAME_GROUP, config.keep_name_size, taken, reject)
     ghost = _extras(vocab, config, templates, legacy, GHOST_GROUP, config.ghost_size, taken, reject)
-    train = [*base.train, *counted, *keep, *ghost]
+    boost = [
+        sample
+        for group, size in boost_sizes(config.boost_size).items()
+        for sample in _extras(vocab, config, templates, legacy, group, size, taken, reject, "boost", config.boost_seed)
+    ]
+    train = [*base.train, *counted, *keep, *ghost, *boost]
     questions = Counter(s.question for s in train)
     if overlap := sorted(q for q in questions if q in evaluation) or [q for q, n in questions.items() if n > 1]:
         raise RuntimeError(f"학습 문장이 평가와 겹치거나 중복됨: {len(overlap)}건")
@@ -103,6 +122,7 @@ def build_datasets(
         "count_expression": len(counted),
         "keep_name": len(keep),
         "ghost_refuse": len(ghost),
+        "boost": dict(Counter(s.group for s in boost)),
         "train_total": len(train),
         "note": "eval·eval_count는 replace 경로(e3와 같은 질문·정답). 학습 문장은 eval·eval_count와 겹치지 않는다",
     }

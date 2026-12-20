@@ -52,6 +52,13 @@ def _parser() -> argparse.ArgumentParser:
         help="이 JSONL들의 질의 문장은 생성하지 않는다(개발 중 본 평가셋과 겹치지 않는 새 평가셋을 만들 때)",
     )
     parser.add_argument(
+        "--audit-questions",
+        type=Path,
+        nargs="*",
+        default=[],
+        help="생성에는 쓰지 않고 학습 문장과 겹치는지 사후 대조만 하는 JSONL(로컬 전용 평가셋). 겹치면 종료 코드 1",
+    )
+    parser.add_argument(
         "--profile", default=DEFAULT_PROFILE, help="내장 렌더러 프로필(qwen3_builtin). 다른 모델은 rerender"
     )
     return parser
@@ -61,6 +68,10 @@ def _write_jsonl(path: Path, rows) -> None:
     with path.open("w", encoding="utf-8") as handle:
         for row in rows:
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def outputs_of(result, eval_count) -> dict:
+    return {"train": result.train, "eval": result.eval, "eval_count": eval_count}
 
 
 def _public_records() -> list[dict]:
@@ -124,9 +135,16 @@ def main(argv: list[str] | None = None) -> int:
     else:
         summary["leakage"] = {"passed": None, "reason": "공개 질문 파일 없음(미실행)"}
     if exclusion.sources:
-        outputs = {"train": train, "eval": eval_samples, "eval_count": eval_count}
+        outputs = outputs_of(result, eval_count)
         summary["exclusion"] = exclusion.summary({k: [s.question for s in v] for k, v in outputs.items()})
         summary["exclusion"]["note"] = "제외로 버린 후보도 각 단계의 rejected_as_close_to_public 수에 함께 들어간다"
+    if args.audit_questions:
+        audit = load_exclusion(args.audit_questions)
+        summary["audit"] = {
+            "rule": "생성에 쓰지 않은 사후 대조(출력 해시가 이 파일들과 무관하다)",
+            "sources": [vars(source) for source in audit.sources],
+            "overlap": {"train": audit.overlap(s.question for s in train)},  # 평가끼리는 원래 겹칠 수 있어 학습만 본다
+        }
     names = ("train", "eval", "eval_count") if eval_count else ("train", "eval")
     summary["output_sha256"] = {
         name: hashlib.sha256((args.out / f"{name}.jsonl").read_bytes()).hexdigest() for name in names
@@ -134,7 +152,8 @@ def main(argv: list[str] | None = None) -> int:
     (args.out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     excluded_left = sum(summary.get("exclusion", {}).get("overlap_after", {}).values())
-    return 1 if summary["leakage"].get("passed") is False or excluded_left else 0
+    audited = sum(summary.get("audit", {}).get("overlap", {}).values())
+    return 1 if summary["leakage"].get("passed") is False or excluded_left or audited else 0
 
 
 if __name__ == "__main__":

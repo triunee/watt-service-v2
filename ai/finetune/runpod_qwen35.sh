@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Qwen3.5-9B LoRA 1차 — RunPod 한 Pod에서 학습 → 병합 → GGUF(Q4_K_M·Q8_0, LoRA·원본 같은 경로). 절차는 RUNBOOK "Q35" 절.
+# Qwen3.5-9B LoRA 1차·2차 — RunPod 한 Pod에서 학습 → 병합 → GGUF(Q4_K_M·Q8_0, LoRA·원본 같은 경로). 절차는 RUNBOOK "Q35" 절.
 #
 #   bash ai/finetune/runpod_qwen35.sh <단계>     (저장소 루트에서, 순서대로)
 #   setup   apt·uv·학습 venv·llama.cpp(고정 커밋) 빌드·베이스 모델(고정 revision) 내려받기
-#   data    제공 데이터 sha256 → e4v2 생성 → 해시 4개 → rerender → 렌더 해시 확인(.hash_ok)
+#   data    제공 데이터 sha256 → 학습 데이터(DATASET) 생성 → 해시 4개 → rerender → 렌더 해시 확인(.hash_ok)
 #   check   train_lora --check-only(템플릿 50건·길이)
 #   smoke   8스텝만 학습 → smoke_verdict.py 판정(예상 GPU 비용 ≤ $10 그리고 최대 메모리 < VRAM 85%면 진행, 아니면 terminate 후 다음 GPU)
 #   train   1 epoch 학습(nohup, 로그 out/q35/lora/train.log)
@@ -12,12 +12,14 @@
 #   export  내려받을 파일 목록·sha256(out/q35/export/SHA256SUMS). 받은 뒤 Pod는 terminate
 #
 # 바꿀 수 있는 값(환경변수): PROFILE(qwen3.5-9b-ollama | qwen3.5-9b), QUANT(bf16 | 4bit), LR(1e-4 | 2e-4), WORK(/workspace)
+#   DATASET(e5 | e4v2): e5 = 2차(e4v2 + 보강 560건, --boost-size 560), e4v2 = 1차 재현. 기본 e5
 #   기본값 = 2026-12-18 사용자 결정: bf16 LoRA(48GB 이상 GPU), qwen3.5-9b-ollama, lr 1e-4. 48GB 이상이 없을 때만 4090 + QUANT=4bit
 #   GPU_PRICE(필수, smoke): 실제로 빌린 GPU의 시간당 단가($). 기본값 없음
 # HF 토큰·접속정보는 이 파일에 쓰지 않는다. 업로드(HF push)는 하지 않는다.
 set -euo pipefail
 
 PROFILE=${PROFILE:-qwen3.5-9b-ollama}
+DATASET=${DATASET:-e5}
 QUANT=${QUANT:-bf16}
 LR=${LR:-1e-4}
 WORK=${WORK:-/workspace}
@@ -32,8 +34,18 @@ PY=$VENV/bin/python
 BASE=$WORK/models/Qwen3.5-9B
 LLAMA=$WORK/llama.cpp
 OUT=out/q35
-E4V2=out/finetune_e4v2
-DATA=$OUT/data_$PROFILE
+# DATASET별: 생성 폴더·추가 옵션·데이터 해시 4개(로컬 생성값), 렌더 폴더. e4v2 렌더 폴더 이름은 1차와 같다
+case "$DATASET" in
+  e4v2) GEN=out/finetune_e4v2; GEN_EXTRA=(); DATA=$OUT/data_$PROFILE
+    GEN_SUMS="bdef3830b72e78fb6c5fcd882233a684610aa362c8ebe7c52cf4173b8cccd351  $GEN/train.jsonl" ;;
+  e5) GEN=out/finetune_e5; GEN_EXTRA=(--boost-size 560); DATA=$OUT/data_e5_$PROFILE
+    GEN_SUMS="24a42b6196d6eb27c48896ff3ce1fbb82c86654303359f94d88088c260b1423b  $GEN/train.jsonl" ;;
+  *) echo "DATASET은 e5 또는 e4v2" >&2; exit 1 ;;
+esac
+GEN_SUMS="$GEN_SUMS
+8da3da9946343e5bb2ab8d6be615a63006ed5cf20ba0a2eec1965fc8d9de20b9  $GEN/eval.jsonl
+ccdc58321ed541faa4287eb268bb1e0268a5a2ca4e282d3b4ac07013712e1cff  $GEN/eval_count.jsonl
+551c8ffeda9a5e211059cb3d3135ac5491639c11d682779a56ec251902578d25  $GEN/tools.json"
 export UV_CACHE_DIR=$WORK/uv-cache HF_HOME=$WORK/hf-home
 export WATT_DATA_DIR=${WATT_DATA_DIR:-$WORK/watt-data}
 
@@ -54,13 +66,20 @@ case "$QUANT" in
   bf16) TRAIN_FLAGS=(--batch-size 1 --grad-accum 16) ;;                  # 48GB 이상 GPU(L40S·A6000·H100)
   *) die "QUANT는 4bit 또는 bf16" ;;
 esac
+# 렌더 해시(transformers 5.27.1, 베이스 revision과 같은 토크나이저). 학습 파일만 DATASET에 따라 다르고 eval·tools는 같다
+case "$PROFILE:$DATASET" in
+  qwen3.5-9b-ollama:e4v2) RENDER_TRAIN=b1d06b2cb1c4b3a3975aa1f499dbe1bb683ca447fc8206b2da79fc623963f0f7 ;;
+  qwen3.5-9b-ollama:e5) RENDER_TRAIN=61d660203d2fc1506788509257a7adfee1de3efbe721c399cb8023f28fecb37f ;;
+  qwen3.5-9b:e4v2) RENDER_TRAIN=30a741efd21c9b877ceb31928486150b62fbc8f16af83ba923fe23d6138a9e0c ;;
+  qwen3.5-9b:e5) RENDER_TRAIN=6d1ad380231c891ac6d58bded439fe8b4b39c7786d3ae9679caa54da93851865 ;;
+  *) die "PROFILE은 qwen3.5-9b-ollama 또는 qwen3.5-9b" ;;
+esac
 case "$PROFILE" in
-  qwen3.5-9b-ollama) RENDER_SUMS="b1d06b2cb1c4b3a3975aa1f499dbe1bb683ca447fc8206b2da79fc623963f0f7  $DATA/train.jsonl
+  qwen3.5-9b-ollama) RENDER_SUMS="$RENDER_TRAIN  $DATA/train.jsonl
 84eb9012b7e062d1bd2622f8fadc73006c2ea213e19384cf7ddea79126c1bdd2  $DATA/eval.jsonl
 c5de60d229bdb3930c8c81a1224371c8a75265d80680c188b87a9852c6a2c8e7  $DATA/tools.json" ;;
-  qwen3.5-9b) RENDER_SUMS="30a741efd21c9b877ceb31928486150b62fbc8f16af83ba923fe23d6138a9e0c  $DATA/train.jsonl
+  qwen3.5-9b) RENDER_SUMS="$RENDER_TRAIN  $DATA/train.jsonl
 a7455ca83a55eb930af1580fce3496b3daf7cc241121f4c2572a6f3dcbb60ec4  $DATA/eval.jsonl" ;;
-  *) die "PROFILE은 qwen3.5-9b-ollama 또는 qwen3.5-9b" ;;
 esac
 
 TRAIN_ARGS=(ai/finetune/train_lora.py --data "$DATA" --base "$BASE" --base-id Qwen/Qwen3.5-9B
@@ -93,18 +112,13 @@ step_data() {
   (cd "$WATT_DATA_DIR" && sha256sum -c "$OLDPWD/data/provided/SHA256SUMS") || die "제공 데이터 sha256 불일치"
   uv sync --all-packages -q
   uv run python -m watt_data.paths --verify
-  uv run python -m watt_ai.ext.finetune --out "$E4V2" --prompt-version plan_v2 --count-mode add \
-    --keep-name-size 200 --ghost-size 200 > "$OUT/gen_e4v2.json"
-  sha256sum -c - <<SUMS || die "e4v2 데이터 해시 불일치(RUNBOOK 3-E4 값)"
-bdef3830b72e78fb6c5fcd882233a684610aa362c8ebe7c52cf4173b8cccd351  $E4V2/train.jsonl
-8da3da9946343e5bb2ab8d6be615a63006ed5cf20ba0a2eec1965fc8d9de20b9  $E4V2/eval.jsonl
-ccdc58321ed541faa4287eb268bb1e0268a5a2ca4e282d3b4ac07013712e1cff  $E4V2/eval_count.jsonl
-551c8ffeda9a5e211059cb3d3135ac5491639c11d682779a56ec251902578d25  $E4V2/tools.json
-SUMS
+  uv run python -m watt_ai.ext.finetune --out "$GEN" --prompt-version plan_v2 --count-mode add \
+    --keep-name-size 200 --ghost-size 200 ${GEN_EXTRA[@]+"${GEN_EXTRA[@]}"} > "$OUT/gen_$DATASET.json"
+  echo "$GEN_SUMS" | sha256sum -c - || die "$DATASET 데이터 해시 불일치(e4v2: RUNBOOK 3-E4, e5: RUNBOOK Q35-6)"
   uv run --with transformers==5.27.1 --with jinja2 python -m watt_ai.ext.finetune.rerender \
-    --data "$E4V2" --profile "$PROFILE" --tokenizer "$BASE" --out "$DATA"
-  echo "$RENDER_SUMS" | sha256sum -c - || die "렌더 해시 불일치(로컬 2026-12-18 rerender 값). transformers 버전·revision 확인"
-  touch "$DATA/.hash_ok" && echo "데이터 검증 통과: $DATA"
+    --data "$GEN" --profile "$PROFILE" --tokenizer "$BASE" --out "$DATA"
+  echo "$RENDER_SUMS" | sha256sum -c - || die "렌더 해시 불일치(로컬 rerender 값: e4v2 2026-12-18, e5 2026-12-21). transformers 버전·revision 확인"
+  touch "$DATA/.hash_ok" && echo "데이터 검증 통과($DATASET): $DATA"
 }
 
 step_check() { need_hash_ok; "$PY" "${TRAIN_ARGS[@]}" --out "$OUT/check" --check-only; }

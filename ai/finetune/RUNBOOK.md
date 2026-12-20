@@ -1138,7 +1138,7 @@ mkdir -p /workspace/watt-data && tar xzf /workspace/provided.tgz -C /workspace/w
 export GPU_PRICE=<콘솔에 표시된 시간당 $>   # 필수. PROFILE=qwen3.5-9b-ollama·QUANT=bf16·LR=1e-4는 기본값(4090일 때만 QUANT=4bit)
 bash ai/finetune/runpod_qwen35.sh setup     # 드라이버 CUDA·VRAM 확인, venv·llama.cpp(b11845 9ff0d7e9)·베이스(revision c2022362) 준비
 export PATH=$HOME/.local/bin:$PATH          # uv를 새로 깔았으면
-bash ai/finetune/runpod_qwen35.sh data      # 제공 데이터 sha256 → e4v2 해시 4개 → rerender → 렌더 해시. 실패하면 이후 단계가 막힌다
+bash ai/finetune/runpod_qwen35.sh data      # 제공 데이터 sha256 → 학습 데이터 해시 4개 → rerender → 렌더 해시. 실패하면 이후 단계가 막힌다(기본 DATASET=e5, 1차 재현은 DATASET=e4v2, Q35-6)
 bash ai/finetune/runpod_qwen35.sh check     # 템플릿 50건 일치, max_seq(4736 또는 5120)
 bash ai/finetune/runpod_qwen35.sh smoke     # 8스텝 → "판정: 진행" 또는 "판정: 중단"(중단이면 terminate 후 다음 GPU). 경고 줄(빠른 경로 없음·가중치 미사용)이 있어도 멈춘다
 bash ai/finetune/runpod_qwen35.sh train     # 1 epoch(nohup). 진행: tail -f out/q35/lora/train.log
@@ -1192,3 +1192,35 @@ LLM_MODEL=watt-qwen3.5-orig:9b-q4km-ctx8192 uv run python -m watt_ai.eval.plan_a
   Ollama를 올리면 그 버전이 쓰는 llama.cpp 빌드로 이 고정값도 같이 바꾼다.
   공식 `qwen3.5:9b-q4_K_M` GGUF도 llama.cpp 형식(arch `qwen35`, MTP 없음, 비전은 별도 mmproj)이라 같은 경로가 통할 가능성이 높다.
 - 처리량·시간·비용 추정(Q35-2)은 실측이 아니다.
+
+### Q35-6. 2차 학습 데이터 e5 (2026-12-21)
+
+1차 LoRA가 맥 evalB·필수 13건·멀티턴 dev 첫 턴에서 틀린 유형을 학습 전용 보강 템플릿 560건으로 더한다. 템플릿과 이유는 `ai/src/watt_ai/ext/finetune/templates/boost.py` 머리말에 있다.
+멀티턴 학습 데이터는 만들지 않는다(DEC-20261220-02). 도구 선언·`plan_v2`는 그대로다.
+
+```bash
+uv run --all-packages python -m watt_ai.ext.finetune --out out/finetune_e5 --prompt-version plan_v2 --count-mode add \
+  --keep-name-size 200 --ghost-size 200 --boost-size 560 \
+  --audit-questions out/finetune_e4v2_evalB/eval.jsonl out/finetune_e4v2_evalB/eval_count.jsonl \
+    out/finetune_e4v2_seed1103/eval.jsonl out/finetune_e4v2_seed1103/eval_count.jsonl \
+    out/finetune_e4v2/eval.jsonl out/finetune_e4v2/eval_count.jsonl > out/finetune_e5/gen_e5.json
+```
+
+- `--audit-questions`는 생성에 쓰지 않고 학습 문장과 겹치는지 사후 대조만 한다. 그래서 이 파일이 없는 Pod에서 빼고 만들어도 해시가 같다(`runpod_qwen35.sh data`는 빼고 만든다). 겹치면 종료 코드 1이고, 그때는 `--boost-seed`를 바꿔 다시 뽑는다.
+- 봉인 세트(`finetune_e4v2_evalC`·`sealed_newframes_v1`·`multiturn_final_v2`)는 대조에도 넣지 않는다.
+- `--boost-size 0`이면 e4v2와 바이트까지 같다(해시 4개 재현 확인). e5 학습 파일의 앞 4,739줄은 e4v2 학습 파일과 같고, 뒤에 보강 560건이 붙는다. eval·eval_count·tools는 e4v2와 같다.
+
+| 파일 | sha256 |
+|---|---|
+| train (5,299건) | `24a42b6196d6eb27c48896ff3ce1fbb82c86654303359f94d88088c260b1423b` |
+| eval (800) | `8da3da9946343e5bb2ab8d6be615a63006ed5cf20ba0a2eec1965fc8d9de20b9` (e4v2와 같음) |
+| eval_count (180) | `ccdc58321ed541faa4287eb268bb1e0268a5a2ca4e282d3b4ac07013712e1cff` (e4v2와 같음) |
+| tools | `551c8ffeda9a5e211059cb3d3135ac5491639c11d682779a56ec251902578d25` (e4v2와 같음) |
+| 렌더 train, `qwen3.5-9b-ollama` | `61d660203d2fc1506788509257a7adfee1de3efbe721c399cb8023f28fecb37f` |
+| 렌더 train, `qwen3.5-9b` | `6d1ad380231c891ac6d58bded439fe8b4b39c7786d3ae9679caa54da93851865` |
+
+- 렌더 해시는 맥에서 transformers 5.27.1과 1차 어댑터에 저장된 토크나이저로 계산했다. 같은 토크나이저로 e4v2를 다시 렌더링해 스크립트의 1차 값 5개가 모두 맞는 것을 먼저 확인했다.
+- 확인 결과: 사후 대조 학습 겹침 0(evalB 800+180, 변형 240건 후보 800+180, 기존 eval 800+180), 공개 질문 유사도 최대 0.76(기준 0.8, e4v2와 같음), 기능 커버리지 통과. `mix_two_periods`는 대조군에서 풀려 `covered=True`가 된다(`coverage.py` 주석).
+- **평가 해석:** 보강이 evalB·evalC의 홀드아웃 템플릿(`mix_two_periods`·`smp_peak`)과 별칭 홀드아웃 유형(`st_revenue`·`rf_item`)의 호출 모양을 학습에 넣는다. 이 유형의 evalB·evalC 점수는 깨끗한 일반화 근거가 아니다. 일반화는 새 문장 틀 봉인 세트와 함께 본다.
+- 학습 건수가 4,739건에서 5,299건으로 11.8% 늘어난다. Q35-2의 시간·비용 추정도 그만큼 늘려 본다.
+

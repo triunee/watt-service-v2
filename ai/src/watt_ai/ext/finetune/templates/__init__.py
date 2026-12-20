@@ -5,7 +5,12 @@
 
 from __future__ import annotations
 
-from . import counted, daily, extras, facility, partial, refusal, shared  # noqa: F401  (등록용 import)
+from . import boost, counted, daily, extras, facility, partial, refusal, shared  # noqa: F401  (등록용 import)
 from .base import TEMPLATES, Call, Template
+from .boost import BOOST_GROUPS
+from .extras import EXTRA_GROUPS
 
-__all__ = ["TEMPLATES", "Call", "Template"]
+# 기본 학습 뽑기·홀드아웃에 들어가지 않고 `compose.py`가 건수를 정해 따로 뽑는 그룹
+SEPARATE_GROUPS = EXTRA_GROUPS | BOOST_GROUPS
+
+__all__ = ["SEPARATE_GROUPS", "TEMPLATES", "Call", "Template"]
