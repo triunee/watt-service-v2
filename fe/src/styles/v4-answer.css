@@ -115,3 +115,4 @@
 .qa-clarify .qa-answer__text svg { flex: none; color: var(--v4-primary); }
 .qa-clarify__opts { display: flex; flex-wrap: wrap; gap: 8px; }
 .qa-clarify__opts button:disabled { opacity: 0.5; cursor: default; }
+.qa-search .v4-search__submit:disabled { opacity: 0.55; cursor: default; }

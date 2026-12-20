@@ -1,6 +1,6 @@
 // 대화 API 목업(VITE_USE_MOCK). 새로고침 복원을 볼 수 있게 sessionStorage 에 둔다. 응답 모양은 be TurnResult·ConversationDetail 과 같다.
 // 화면 확인용 낱말: "몰림"(429 busy) · "자주"(429 rate_limited) · "한도"(409 conversation_full) · "꺼짐"(503 conversation_disabled)
-// · "끊김"(503 conversation_unavailable) · "오류"(200 + error). "거기"·"그 설비"는 앞 턴에 설비가 없으면 되묻는다.
+// · "끊김"(503 conversation_unavailable) · "처리중"(409 turn_in_progress) · "오류"(200 + error). "거기"·"그 설비"는 앞 턴에 설비가 없으면 되묻는다.
 import { ApiError } from "./client.js";
 import { mockAnswer, mockLogs, mockQueries, sleep } from "./mock.js";
 
@@ -17,9 +17,10 @@ const OPTIONS = [
 const now = () => new Date().toISOString();
 
 function failIfAsked(question) {
-  if (question.includes("몰림")) throw new ApiError(429, "busy", "질문 몰림", { retry_after_s: 5 });
+  if (question.includes("몰림")) throw new ApiError(429, "busy", "질문 몰림", { retry_after_s: null });
   if (question.includes("자주")) throw new ApiError(429, "rate_limited", "요청 속도 초과", { retry_after_s: 30 });
   if (question.includes("꺼짐")) throw new ApiError(503, "conversation_disabled", "대화 꺼짐");
+  if (question.includes("처리중")) throw new ApiError(409, "turn_in_progress", "앞 턴 처리 중");
   if (question.includes("끊김")) throw new ApiError(503, "conversation_unavailable", "대화 저장소 연결 실패");
 }
 

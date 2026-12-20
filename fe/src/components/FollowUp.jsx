@@ -10,9 +10,11 @@ import { useIsMobile } from "../lib/mobile.js";
 
 // 이어서 질문하기(질문과 근거 맨 아래). 조건 칩을 비워 두면 대화 API로 보내 앞 턴의 설비·기간·지표를 서버가 이어받는다.
 // 조건 칩(설비·대상일)을 고르면 그 질문은 한 질문 API에 scope 로 보낸다(대화와 따로). "새 질문"은 조건과 입력을 비운다.
+// waiting: 대화 턴 답을 기다리는 중. 조건 칩 없는 이어 묻기는 막는다(조건 칩을 고른 한 질문은 보낼 수 있음)
 // candidates: 직전 답의 수치 기간이 여럿이면 고를 수 있게 보이는 후보(어느 쪽이 "그날"인지 화면이 정하지 않는다)
-const FollowUp = forwardRef(function FollowUp({ first = false, facilities, cond, onCond, candidates, publicUntil, dataUntil, text, onText, onSubmit, onNew }, inputRef) {
+const FollowUp = forwardRef(function FollowUp({ first = false, waiting = false, facilities, cond, onCond, candidates, publicUntil, dataUntil, text, onText, onSubmit, onNew }, inputRef) {
   const has = cond.units.length > 0 || cond.period !== null;
+  const blocked = waiting && !has;
   const picked = (p) => cond.period && cond.period.start === p.start && cond.period.end === p.end;
   const mobile = useIsMobile();
   const [sheet, setSheet] = useState(false);
@@ -21,6 +23,7 @@ const FollowUp = forwardRef(function FollowUp({ first = false, facilities, cond,
   function submit(event) {
     event.preventDefault();
     if (!text.trim()) { inputRef.current?.focus(); return; }
+    if (blocked) return;
     onSubmit();
   }
 
@@ -71,7 +74,7 @@ const FollowUp = forwardRef(function FollowUp({ first = false, facilities, cond,
         <input ref={inputRef} className="v4-search__input" value={text} onChange={(e) => onText(e.target.value)} maxLength={4096}
           placeholder={first ? "궁금한 내용을 입력하세요" : "이어서 궁금한 내용을 입력하세요"} aria-label="질문 입력" />
         <button type="button" className="v4-search__clear" aria-label="지우기" onClick={() => { onText(""); inputRef.current?.focus(); }}>×</button>
-        <button type="submit" className="v4-search__submit">질문하기 →</button>
+        <button type="submit" className="v4-search__submit" disabled={blocked}>{blocked ? "답 기다리는 중" : "질문하기 →"}</button>
       </form>
       {mobile && sheet && (
         <BottomSheet title="이어받을 조건" onClose={closeSheet}

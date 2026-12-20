@@ -1,6 +1,6 @@
 // 화면이 쓰는 API 호출 층. 목업/실제 전환은 VITE_USE_MOCK (기본 목업, "false"면 실제 API).
 // 에러 형태(HTTP 5xx + detail.error_code / HTTP 200 + state)는 여기서 같은 상태로 바꾼다.
-import { ApiError, ask, notifyUnauthorized, request } from "./client.js";
+import { ApiError, ask, notifyUnauthorized, request, waitMessageOf } from "./client.js";
 import { mockAnswer, mockAuth, mockDashboard, mockDocs, mockFacilities, mockLogs, mockQueries, mockStatus, sleep } from "./mock.js";
 import { mockAlarms } from "./mockAlarms.js";
 
@@ -102,7 +102,6 @@ export async function fetchMe() {
     throw e;
   }
 }
-const BUSY_TEXT = "질문이 몰려 있어요. 잠시 뒤에 다시 질문해 주세요.";
 export const CLIENT_TIMEOUT_MS = 130_000; // 서버 120초 + 여유. 넘으면 시스템 오류(시간 초과) 카드
 
 const verified = (a) => a?.validation?.schema_ok && a?.validation?.figures_traceable && a?.validation?.caveats_applied;
@@ -179,8 +178,9 @@ async function runQueryInner({ question, queryId, scope, references }) {
     if (e?.name === "AbortError") return { state: "failed", errorCode: "timeout" };
     if (e instanceof ApiError) {
       if (e.code === "schema_invalid") return { state: "blocked", reason: e.message };
-      // 429: 질문이 몰려 서버(또는 앞단)가 받지 않음. 오류가 아니라 대기 안내로 보인다. 기록에 남지 않아 검증 상세는 없다
-      if (e.status === 429) return { state: "failed", errorCode: e.code, waitMessage: e.detail?.message || BUSY_TEXT };
+      // 429(busy·rate_limited 등): 서버(또는 앞단)가 받지 않음. 오류가 아니라 대기 안내로 보인다. 기록에 남지 않아 검증 상세는 없다
+      const waitMessage = waitMessageOf(e);
+      if (waitMessage) return { state: "failed", errorCode: e.code, waitMessage };
       return { state: "failed", errorCode: e.code };
     }
     return { state: "failed", errorCode: "other_error" };

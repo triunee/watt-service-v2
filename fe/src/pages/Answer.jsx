@@ -68,6 +68,8 @@ export default function Answer({ cards, convo, scope, onScope, onAsk, onScrap, o
   const carry = useMemo(() => carryFrom(done?.answer?.figures ?? []), [done?.answer]);
   const [cond, setCond] = useState(EMPTY_CONDITION);
   const follow = { scope: null, follow: true };
+  // 대화 턴이 처리 중이면 이어 묻기·선택지를 막는다(같은 대화에 두 턴을 보내면 be 가 409 turn_in_progress)
+  const waiting = cards.some((c) => c.kind === "answer" && c.status === "pending");
 
   // 새 질문 카드가 생기면 그 카드로 내려간다(결과가 먼저 보이게)
   useEffect(() => { latestRef.current?.scrollIntoView({ block: "start" }); }, [ordered.length]);
@@ -106,12 +108,12 @@ export default function Answer({ cards, convo, scope, onScope, onAsk, onScrap, o
         <div key={card.id} ref={card === latest ? latestRef : undefined} className="qa-item">
           <QuestionCard card={card} collapsed={card !== latest && !opened.includes(card.id)}
             onExpand={() => setOpened((ids) => [...ids, card.id])} onScrap={onScrap} onReask={reask} onAlternative={(alt) => onAsk(alt, follow)}
-            onOption={card === latest && card.conversationId === convo ? (reply) => onAsk(reply, follow) : undefined}
+            onOption={card === latest && card.conversationId === convo && !waiting ? (reply) => onAsk(reply, follow) : undefined}
             onRetry={(q, single) => onAsk(q, single ? { scope: null, single: true } : { scope: null })} />
         </div>
       ))}
 
-      <FollowUp ref={input} first={ordered.length === 0} facilities={facilities} cond={cond} onCond={setCond}
+      <FollowUp ref={input} first={ordered.length === 0} waiting={waiting} facilities={facilities} cond={cond} onCond={setCond}
         candidates={carry.periods} publicUntil={basis.publicUntil} dataUntil={dataUntil}
         text={text} onText={setText} onSubmit={submit} onNew={() => { setCond(EMPTY_CONDITION); setText(""); input.current?.focus(); }} />
     </div>

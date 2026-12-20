@@ -1,7 +1,7 @@
 // 대화(멀티턴) API 호출 층. 형식은 contracts/api/openapi.json 의 /api/conversations… 3개(TurnResult·ConversationDetail)를 따른다.
 // 턴 결과는 질문 카드(QuestionCard)가 그리는 모양으로 바꾼다. 화면은 숫자를 만들지 않고 06 답을 그대로 넘긴다.
 // 오류는 HTTP 상태가 아니라 error_code 로만 나눈다(아직 없는 코드가 와도 화면이 깨지지 않게 일반 실패로 떨어진다).
-import { ApiError, request } from "./client.js";
+import { ApiError, request, waitMessageOf } from "./client.js";
 import { mockConversations } from "./mockConversations.js";
 import { CLIENT_TIMEOUT_MS, IS_MOCK } from "./queries.js";
 import { isVerified } from "../lib/labels.js";
@@ -59,8 +59,7 @@ export function fromTurn(t) {
 
 // 대화 API 오류 → 실패 카드 조각.
 // convo: "gone"(대화 없음·턴 상한 → 새 대화 안내) | "off"(대화 기능을 쓸 수 없음 → 한 질문으로 묻기 안내) | undefined
-// waitMessage 가 있으면 오류가 아니라 대기로 보인다(FailedNote)
-const RETRY_TEXT = (s) => (s ? `${s}초 뒤` : "잠시 뒤");
+// waitMessage 가 있으면 오류가 아니라 대기로 보인다(FailedNote). 409 turn_in_progress(같은 대화의 앞 턴 처리 중)도 대기다
 const NOTICE = {
   not_found: { convo: "gone", notice: "이 대화를 찾을 수 없어요. 새 대화로 다시 질문해 주세요." },
   conversation_full: { convo: "gone", notice: "이 대화는 질문 수 한도에 닿았어요. 새 대화로 이어서 질문해 주세요." },
@@ -72,12 +71,7 @@ export function turnFailure(e) {
   if (!(e instanceof ApiError)) return { status: "failed", errorCode: "other_error" };
   const code = e.status === 404 ? "not_found" : e.code;
   if (NOTICE[code]) return { status: "failed", errorCode: code, ...NOTICE[code] };
-  if (e.status === 429 || code === "busy" || code === "rate_limited") {
-    const wait = Number(e.detail?.retry_after_s) || null;
-    const waitMessage = code === "rate_limited" ? `질문을 너무 자주 보냈어요. ${RETRY_TEXT(wait)} 다시 질문해 주세요.`
-      : code === "busy" ? `지금 다른 질문의 답을 만들고 있어요. ${RETRY_TEXT(wait)} 다시 질문해 주세요.`
-        : e.detail?.message || `질문이 몰려 있어요. ${RETRY_TEXT(wait)} 다시 질문해 주세요.`;
-    return { status: "failed", errorCode: code, waitMessage, retryAfterS: wait };
-  }
+  const waitMessage = waitMessageOf(e);
+  if (waitMessage) return { status: "failed", errorCode: code, waitMessage };
   return { status: "failed", errorCode: code ?? "other_error" };
 }
