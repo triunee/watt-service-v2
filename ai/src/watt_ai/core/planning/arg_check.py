@@ -217,7 +217,7 @@ def rank_condition_partial(
 def metric_not_called(hints: QuestionHints, calls: Sequence[PlannedCall], master: Sequence[FacilityInfo]) -> Issues:
     if not calls or any(c.tool == RANKING for c in calls):
         return {}
-    missing = uncalled_metrics(hints.metrics, calls)
+    missing = uncalled_metrics(hints.metrics, calls, settlement_covers_parts=True)
     if not missing:
         return {}
     message = (

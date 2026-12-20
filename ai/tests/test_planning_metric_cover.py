@@ -33,6 +33,27 @@ def test_efficiency_metric_covers_its_inputs():
     assert uncalled_metrics(("utilization", "irradiance", "generation"), calls) == ()
 
 
+def test_settlement_covers_generation_and_smp_named_together_when_asked():
+    settle = [PlannedCall("get_settlement", {"start_date": "2099-01-01", "end_date": "2099-01-01"})]
+    assert uncalled_metrics(("generation", "smp"), settle, settlement_covers_parts=True) == ()
+    assert uncalled_metrics(("generation", "smp"), [monthly("추정정산액")], settlement_covers_parts=True) == ()
+    # 기본값(계획 바로잡기·후속 호출)은 재료를 따로 본다
+    assert uncalled_metrics(("generation", "smp"), settle) == ("발전량", "SMP")
+
+
+def test_settlement_does_not_cover_a_single_named_ingredient():
+    settle = [PlannedCall("get_settlement", {})]
+    assert uncalled_metrics(("settlement_estimate", "generation"), settle, settlement_covers_parts=True) == ("발전량",)
+    assert uncalled_metrics(("smp",), settle, settlement_covers_parts=True) == ("SMP",)
+    assert uncalled_metrics(("generation", "smp"), [monthly("발전량")], settlement_covers_parts=True) == ("SMP",)
+
+
+def test_rule_does_not_replan_settlement_plan_for_its_ingredients():
+    settle = [PlannedCall("get_settlement", {"start_date": "2099-01-01", "end_date": "2099-01-01"})]
+    assert metric_not_called(_hints("generation", "smp"), settle, []) == {}
+    assert list(metric_not_called(_hints("generation", "smp"), [monthly("발전량")], [])) == [0]
+
+
 def test_ambiguous_weather_items_are_not_checked():
     assert uncalled_metrics(("temperature", "sunshine"), [monthly("발전량")]) == ()
 
