@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 
+import { createConversation, getConversation, sendTurn, turnFailure } from "./api/conversations.js";
 import { getQueryResult, runQuery, scrapQuery } from "./api/queries.js";
 import { RequireAuth } from "./components/AuthProvider.jsx";
 import BottomBar from "./components/BottomBar.jsx";
@@ -59,13 +60,18 @@ function BasisRedirect() {
 // 답변 카드·설비·기간은 여기 메모리에 두어 화면을 오가도 남는다. 새로고침하면 메모리는 비고,
 // 질문과 근거 주소(?q=질의 ID)에 남은 답만 서버에서 다시 읽는다(restore).
 // 메인 조회 조건(condition, 기본 미지정)은 질문과 근거 화면의 설비·기간(scope)과 따로 둔다.
+// 대화(멀티턴): 조건 칩·참고 문서 없이 묻는 질문은 대화 API로 보낸다(설계 4·5절). 지금 대화 ID(convo)는 주소(?c=)에도 남겨
+// 새로고침하면 GET /conversations/{id} 로 턴을 되살린다. 조건 칩·참고 문서가 있는 질문은 예전처럼 한 질문(scope) 경로로 보내고 대화를 끝낸다.
 export default function App() {
   const navigate = useNavigate();
   const [scope, setScope] = useState(DEFAULT_SCOPE);
   const [condition, setCondition] = useState(EMPTY_CONDITION);
   const [cards, setCards] = useState([]); // 위로 갈수록 최신
   const [toast, setToast] = useState(null);
+  const [convo, setConvoState] = useState(null);
+  const convoRef = useRef(null); // 연달아 보낸 턴이 같은 대화를 쓰게 즉시 읽는 값
   const seq = useRef(0);
+  const setConvo = (id) => { convoRef.current = id; setConvoState(id); };
 
   useEffect(() => {
     if (!toast) return undefined;
@@ -73,9 +79,13 @@ export default function App() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  // opts: { scope?, references? }. 참고 문서로 물을 때는 scope 를 보내지 않는다(둘 중 하나, be queries.py).
+  // opts: { scope?, references?, follow?, single? }. 참고 문서로 물을 때는 scope 를 보내지 않는다(둘 중 하나, be queries.py).
+  // scope 를 null 로 넘기면(조건 칩 없음) 대화로 보낸다. follow = 지금 대화에 이어서(질문과 근거 화면), 아니면 새 대화.
+  // single = 대화 기능을 못 쓸 때 한 질문으로 다시 묻기.
   async function ask(question, opts = {}) {
     const references = opts.references?.length ? opts.references : null;
+    if (!references && opts.scope === null && !opts.single) return askTurn(question, opts.follow === true);
+    setConvo(null); // 대화 밖 질문을 섞으면 대화 상태와 화면이 어긋나므로 다음 이어 묻기는 새 대화로 시작한다
     const useScope = references ? null : opts.scope === undefined ? scope : opts.scope;
     const id = `q${Date.now()}-${++seq.current}`;
     const card = { id, question, scope: useScope, references, status: "pending", startedAt: Date.now() };
@@ -86,12 +96,52 @@ export default function App() {
     return result; // 질문과 근거의 이어서 질문하기가 실패 때 입력을 되살리는 데 쓴다
   }
 
+  // 대화 한 턴: 대화가 없으면 먼저 만든다. 실패도 카드로 남기고, 대화가 없어졌거나 가득 찼으면 다음 질문은 새 대화로 간다.
+  async function askTurn(question, follow) {
+    const id = `t${Date.now()}-${++seq.current}`;
+    setCards((list) => [{ id, question, kind: "answer", status: "pending", startedAt: Date.now() }, ...list]);
+    navigate("/questions/answer");
+    let conversationId = follow ? convoRef.current : null;
+    let part;
+    try {
+      if (!conversationId) {
+        conversationId = await createConversation();
+        setConvo(conversationId);
+      }
+      part = await sendTurn(conversationId, question);
+    } catch (e) {
+      part = turnFailure(e); // 대화 만들기 실패(503 등)
+    }
+    if (part.convo === "gone" && convoRef.current === conversationId) setConvo(null);
+    // 서버 턴 ID(t-대화-순번)로 바꿔 두면 새로고침 복원 때 같은 턴을 두 번 그리지 않는다
+    setCards((list) => list.map((c) => (c.id === id ? { ...c, ...part, id: part.id ?? id, conversationId: part.conversationId ?? conversationId } : c)));
+    return { ...part, state: part.status };
+  }
+
+  // 새로고침·주소(?c=)로 들어온 대화를 되살린다. 결과: "ok" | "gone"(없는 대화) | "failed"
+  async function resume(conversationId) {
+    try {
+      const turns = await getConversation(conversationId);
+      setConvo(conversationId);
+      setCards((list) => [...turns.filter((t) => !list.some((c) => c.id === t.id)).reverse(), ...list]);
+      return "ok";
+    } catch (e) {
+      return turnFailure(e).convo === "gone" ? "gone" : "failed";
+    }
+  }
+
   // 저장된 질의를 카드로 되살린다. queryIds 는 오래된 것부터, 되살린 카드는 지금 카드들보다 최신 쪽에 둔다.
   // 읽지 못한 ID(404·오류)는 건너뛰고, 되살린 개수를 돌려준다.
   async function restore(queryIds) {
     const results = await Promise.all(queryIds.map((qid) => getQueryResult(qid).catch(() => null)));
     const found = results.filter(Boolean).map((r) => ({ ...r, id: `r-${r.queryId}`, status: r.state }));
-    setCards((list) => [...found.filter((c) => !list.some((x) => x.queryId === c.queryId)).reverse(), ...list]);
+    // 지금 대화의 턴은 늘 가장 최근 쪽이라, 되살린 카드는 그 턴들 바로 앞(오래된 쪽)에 끼운다
+    setCards((list) => {
+      const fresh = found.filter((c) => !list.some((x) => x.queryId === c.queryId)).reverse();
+      const k = list.findIndex((c) => !convoRef.current || c.conversationId !== convoRef.current);
+      const at = k < 0 ? list.length : k;
+      return [...list.slice(0, at), ...fresh, ...list.slice(at)];
+    });
     return found.length;
   }
 
@@ -136,7 +186,7 @@ export default function App() {
           <DSearch scope={scope} onScope={setScope} onBack={goBack} onAsk={(q) => ask(q)} />
         } />
         <Route path="questions/answer" element={
-          <Answer cards={cards} scope={scope} onScope={setScope} onAsk={ask} onScrap={scrap} onRestore={restore} />
+          <Answer cards={cards} convo={convo} scope={scope} onScope={setScope} onAsk={ask} onScrap={scrap} onRestore={restore} onResume={resume} />
         } />
         <Route path="smp" element={<SmpOverview />} />
         <Route path="docs" element={<DocsList onAsk={ask} />} />

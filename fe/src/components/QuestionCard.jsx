@@ -7,6 +7,7 @@ import BottomSheet from "./BottomSheet.jsx";
 import ChartView from "./ChartView.jsx";
 import { FailedChip, FailedNote } from "./FailedNote.jsx";
 import SolarMotion from "./SolarMotion.jsx";
+import { ClarifyBody, ConvoActions, DetailText, TurnNote } from "./TurnParts.jsx";
 import { AnswerChip } from "./WChips.jsx";
 import { useElapsed } from "../lib/hooks.js";
 import { figureFacilities, figurePeriods, resultView } from "../lib/answerParts.js";
@@ -79,7 +80,8 @@ function MobileScope({ answer }) {
 
 // 접힌 이전 질문 한 줄. 누르면 다시 펼친다
 function Folded({ card, onExpand }) {
-  const label = card.status === "done" && card.answer ? STATUS_LABEL[card.answer.status]?.label : card.status === "pending" ? "만드는 중" : card.status === "failed" ? failedLabel(card) : "검증 차단";
+  const label = card.status === "done" && card.answer ? STATUS_LABEL[card.answer.status]?.label : card.status === "pending" ? "만드는 중"
+    : card.status === "clarification" ? "되묻기" : card.status === "failed" ? failedLabel(card) : "검증 차단";
   return (
     <button type="button" className="qa-folded" onClick={onExpand} aria-expanded="false">
       <MessagesSquare size={16} aria-hidden="true" />
@@ -92,7 +94,8 @@ function Folded({ card, onExpand }) {
 
 // 질문 1건: 질문·답변 카드 → (검증을 통과한 답만) 근거와 한계 · 결과 상세 → 그래프.
 // 검증을 통과하지 못한 답은 그리지 않고 차단 카드로 보인다(07 원칙 ③). 시각은 서버 기록이 응답에 없어 표시하지 않는다.
-export default function QuestionCard({ card, collapsed, onExpand, onScrap, onReask, onAlternative }) {
+// 대화 턴: 해석 표시 줄(turnNote) → 요약 → 데이터 한계 → 상세 설명. 되묻기 턴은 선택지 버튼(onOption, 최신 턴만), 대화 오류는 새 대화·한 질문 버튼(onRetry)
+export default function QuestionCard({ card, collapsed, onExpand, onScrap, onReask, onAlternative, onOption, onRetry }) {
   const [json, setJson] = useState(false);
   const [more, setMore] = useState(false);
   const mobile = useIsMobile();
@@ -111,7 +114,8 @@ export default function QuestionCard({ card, collapsed, onExpand, onScrap, onRea
           <Bookmark size={16} aria-hidden="true" /> {card.scrap === "saving" ? "저장 중…" : card.scrap === "saved" ? "스크랩됨" : "스크랩"}
         </button>
       )}
-      {card.queryId && !card.waitMessage && <Link className="h-btn h-btn--plain" to={`/logs/${encodeURIComponent(card.queryId)}`}><FileSearch size={16} aria-hidden="true" /> 검증 상세</Link>}
+      <ConvoActions card={card} onRetry={onRetry} />
+      {card.queryId && !card.waitMessage && card.status !== "clarification" && <Link className="h-btn h-btn--plain" to={`/logs/${encodeURIComponent(card.queryId)}`}><FileSearch size={16} aria-hidden="true" /> 검증 상세</Link>}
       {a && <button type="button" className="h-btn h-btn--plain" aria-expanded={json} onClick={act(() => setJson(!json))}><Code2 size={16} aria-hidden="true" /> JSON {json ? "닫기" : "보기"}</button>}
     </>
   );
@@ -137,10 +141,13 @@ export default function QuestionCard({ card, collapsed, onExpand, onScrap, onRea
             {a && <AnswerChip status={a.status} />}
             {card.status === "blocked" && <span className="w-chip w-chip--blocked">검증 차단</span>}
             {card.status === "failed" && <FailedChip card={card} />}
+            {card.status === "clarification" && <span className="w-chip w-chip--partial">되묻기</span>}
             {card.status !== "pending" && meta && <span className="h-muted">{meta}</span>}
           </div>
           {card.status === "pending" && <Pending startedAt={card.startedAt} />}
           {card.status === "failed" && <FailedNote card={card} />}
+          {card.status === "clarification" && <ClarifyBody card={card} onOption={onOption} />}
+          {card.status !== "clarification" && <TurnNote text={card.turnNote} />}
           {(card.status === "blocked" || (card.status === "done" && !a)) && (
             <p className="qa-answer__note">근거로 확인되지 않은 수치는 내보내지 않아요.{card.reason ? ` 막힌 이유 · ${card.reason}` : ""}</p>
           )}
@@ -150,6 +157,7 @@ export default function QuestionCard({ card, collapsed, onExpand, onScrap, onRea
               <MobileFigures answer={a} />
               <MobileScope answer={a} />
               {a.interpretation && <p className="qa-answer__note"><i className="w-tag">추정</i> {a.interpretation}</p>}
+              <DetailText text={a.detail_answer} figures={a.figures ?? []} />
               {a.status === "refused" && onAlternative && (card.alternatives ?? []).map((alt) => (
                 <p key={alt} className="w-info">대안 · {alt} <button type="button" className="h-link" onClick={() => onAlternative(alt)}>대안으로 질문하기</button></p>
               ))}
@@ -185,10 +193,13 @@ export default function QuestionCard({ card, collapsed, onExpand, onScrap, onRea
           {a && <AnswerChip status={a.status} />}
           {card.status === "blocked" && <span className="w-chip w-chip--blocked">검증 차단</span>}
           {card.status === "failed" && <FailedChip card={card} />}
+          {card.status === "clarification" && <span className="w-chip w-chip--partial">되묻기</span>}
         </div>
 
         {card.status === "pending" && <Pending startedAt={card.startedAt} />}
         {card.status === "failed" && <FailedNote card={card} />}
+        {card.status === "clarification" && <ClarifyBody card={card} onOption={onOption} />}
+        {card.status !== "clarification" && <TurnNote text={card.turnNote} />}
         {(card.status === "blocked" || (card.status === "done" && !a)) && (
           <p className="qa-answer__note">근거로 확인되지 않은 수치는 내보내지 않아요.{card.reason ? ` 막힌 이유 · ${card.reason}` : ""}</p>
         )}
@@ -199,6 +210,7 @@ export default function QuestionCard({ card, collapsed, onExpand, onScrap, onRea
               <p key={c} className="qa-answer__note">{c === "ESTIMATED_SETTLEMENT" && <i className="w-tag">추정</i>} {CAVEAT_LABEL[c]?.text ?? CAVEAT_LABEL[c]?.label ?? c}</p>
             ))}
             {a.interpretation && <p className="qa-answer__note"><i className="w-tag">추정</i> {a.interpretation}</p>}
+            <DetailText text={a.detail_answer} figures={a.figures ?? []} />
             {a.status === "refused" && onAlternative && (card.alternatives ?? []).map((alt) => (
               <p key={alt} className="w-info">대안 · {alt} <button type="button" className="h-link" onClick={() => onAlternative(alt)}>대안으로 질문하기</button></p>
             ))}

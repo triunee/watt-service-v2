@@ -101,3 +101,18 @@
   .qa-answer__text { font-size: var(--fs-title); }
   .qa-answer__basis > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
+
+/* 대화(멀티턴) 턴: 해석 표시 줄 · 상세 설명 · 되묻기 */
+.qa-turnnote { margin: 0; display: flex; align-items: flex-start; gap: 8px; padding: 10px 14px; border-radius: var(--v4-r-card); background: var(--v4-surface-sub); font-size: var(--fs-label); line-height: 1.6; color: var(--v4-ink-2); }
+.qa-turnnote svg { flex: none; margin-top: 3px; color: var(--v4-primary); }
+.qa-turnnote b { margin-right: 6px; font-weight: 600; color: var(--v4-primary-ink); }
+.qa-detail { display: grid; gap: 6px; padding-top: 14px; border-top: 1px solid var(--v4-line); }
+.qa-detail h4 { margin: 0; font-size: var(--fs-label); font-weight: 600; color: var(--v4-ink-3); }
+.qa-detail p { margin: 0; font-size: var(--fs-body); line-height: 1.7; color: var(--v4-ink); overflow-wrap: anywhere; }
+.qa-detail b { color: var(--v4-primary-ink); font-weight: 600; }
+.qa-clarify { display: grid; gap: 12px; }
+.qa-clarify .qa-answer__text { display: flex; align-items: center; gap: 8px; }
+.qa-clarify .qa-answer__text svg { flex: none; color: var(--v4-primary); }
+.qa-clarify__opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.qa-clarify__opts button:disabled { opacity: 0.5; cursor: default; }
+.qa-search .v4-search__submit:disabled { opacity: 0.55; cursor: default; }

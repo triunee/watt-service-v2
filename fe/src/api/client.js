@@ -54,7 +54,10 @@ export async function request(method, path, { body, signal, query } = {}) {
   if (response.status === 204) return null;
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const detail = data.detail ?? {};
+    const detail = { ...(data.detail ?? {}) };
+    // 429 의 기다릴 초: 본문 retry_after_s 가 없으면 Retry-After 헤더(초)에서 채운다
+    const retryAfter = Number(response.headers.get("Retry-After"));
+    if (detail.retry_after_s == null && Number.isFinite(retryAfter) && retryAfter > 0) detail.retry_after_s = retryAfter;
     if (response.status === 401 && !path.startsWith("/auth/")) notifyUnauthorized();
     throw new ApiError(response.status, detail.error_code ?? "http_error", detail.message ?? response.statusText, detail);
   }
@@ -78,4 +81,17 @@ export async function ask(question, queryId, scope, signal, references) {
     if (!(e instanceof ApiError) || ![404, 405].includes(e.status)) throw e;
     return request("POST", "/ask", { signal, body }); // 06 답변 스키마
   }
+}
+
+// 기다리면 되는 거절(429 busy·rate_limited, 409 turn_in_progress)의 안내 문구. 아니면 null.
+// 대화 턴과 한 질문(/queries·/ask)이 같이 쓴다. retry_after_s 가 없으면(busy 는 null) "잠시 뒤"로 적는다.
+export function waitMessageOf(e) {
+  if (!(e instanceof ApiError)) return null;
+  const s = Number(e.detail?.retry_after_s) || null;
+  const when = s ? `${s}초 뒤` : "잠시 뒤";
+  if (e.code === "turn_in_progress") return "앞 질문의 답을 아직 만들고 있어요. 답이 나온 뒤에 다시 보내 주세요.";
+  if (e.code === "rate_limited") return `질문을 너무 자주 보냈어요. ${when} 다시 질문해 주세요.`;
+  if (e.code === "busy") return `지금 다른 질문의 답을 만들고 있어요. ${when} 다시 질문해 주세요.`;
+  if (e.status === 429) return e.detail?.message || `질문이 몰려 있어요. ${when} 다시 질문해 주세요.`;
+  return null;
 }
