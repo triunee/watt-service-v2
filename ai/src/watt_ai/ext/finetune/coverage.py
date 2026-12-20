@@ -17,7 +17,9 @@ from .generate import Sample
 from .templates import Template
 
 # 의도적 미커버(일반화 확인용): 기능 조합이 학습에 0건이어도 통과로 본다. 템플릿 ID → 사유.
-# 학습에 없는 조합을 모델이 일반화하는지 보는 대조군이라 학습 템플릿을 더하지 않는다.
+# 학습에 없는 조합을 모델이 일반화하는지 보는 대조군이다. e4v2(1차)까지는 학습 템플릿을 더하지 않았다.
+# e5(2차, `--boost-size`)는 1차 LoRA가 이 유형을 evalB에서 4/30 틀려 보강 템플릿 `bo_two_periods`로 대조군을 풀었다.
+# 키는 남긴다: e4v2를 다시 만들면(보강 0) 여기서 통과로 보고, e5에서는 학습에 모양이 있어 `covered=True`가 된다.
 INTENTIONALLY_UNCOVERED: Mapping[str, str] = {
     "mix_two_periods": "같은 도구 두 기간 비교(get_generation 2회). e1 베이스 tool_match 26/26으로 학습 없이 성공한 홀드아웃",
 }

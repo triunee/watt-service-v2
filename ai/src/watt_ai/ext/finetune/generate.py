@@ -7,7 +7,7 @@
 - 별도 평가 전용 템플릿(`eval_only`)은 학습·기본 평가·홀드아웃 선택 어디에도 들어가지 않는다. 개수 표현 질의는 그룹 `count_expr`로
   묶어 학습 샘플의 `count_ratio`만큼만 뽑는다(`count_eval.py`가 평가 세트를 만든다).
 - 학습 샘플은 학습 템플릿·학습 별칭만 쓴다. 평가 샘플은 홀드아웃 템플릿 또는 홀드아웃 별칭을 적어도 하나 쓴다.
-- 같은 질의 문장은 학습·평가에 한 번만 나온다. 시드가 같으면 결과가 같다.
+- 같은 질의 문장은 학습·평가에 한 번만 나온다. 시드가 같으면 결과가 같다. 추가·보강 그룹은 `compose.py`가 따로 뽑는다.
 """
 
 from __future__ import annotations
@@ -24,9 +24,8 @@ from watt_data.query.common import ToolError
 from watt_data.query.selection import expand_facilities
 
 from .slots import SlotSampler
-from .templates import TEMPLATES, Call, Template
+from .templates import SEPARATE_GROUPS, TEMPLATES, Call, Template
 from .templates.counted import COUNT_GROUP
-from .templates.extras import EXTRA_GROUPS
 from .vocab import Vocabulary
 
 REFUSE_GROUP = "refuse"
@@ -51,6 +50,8 @@ class GenerationConfig:
     keep_name_size: int = 0  # add 전용: 개수 표현 없는 본부·설치유형 질의(이름 유지) 추가 건수
     ghost_size: int = 0  # add 전용: 없는 설비 거부 추가 건수
     eval_seed: int = 0  # 0이면 seed. 평가 문장 추출만 바꾼다(홀드아웃 템플릿·별칭은 seed로 고정): 독립 평가셋용
+    boost_size: int = 0  # add 전용: 2차 보강 학습 샘플 건수(`templates/boost.py`, 0이면 e4v2와 같은 출력)
+    boost_seed: int = 0  # 0이면 seed. 보강 샘플 추출만 바꾼다(평가와 겹칠 때 다시 뽑기용)
 
 
 @dataclass(frozen=True)
@@ -269,7 +270,7 @@ def generate(
         if t.template_id not in plan.eval_templates
         and not t.eval_only
         and t.group != COUNT_GROUP
-        and t.group not in EXTRA_GROUPS
+        and t.group not in SEPARATE_GROUPS
     ]
     rng = _seeded(config.seed, "train")
     train = _draw(
