@@ -86,3 +86,65 @@ def test_detail_stage_time_is_kept_when_present(monkeypatch):
     agent = InProcessAgent()
     agent.ask("q1", "질문")
     assert run_log_of(agent)["timing_ms"] == {"plan": 40, **with_detail}
+
+
+class _Memory:
+    def __init__(self):
+        self.states = {}
+
+    def load(self, conversation_id):
+        return self.states.get(conversation_id)
+
+    def save(self, conversation_id, state):
+        self.states[conversation_id] = state
+
+
+def test_ask_turn_loads_state_calls_respond_and_saves(monkeypatch):
+    import watt_ai.agent.dialogue as dialogue
+
+    seen = []
+    reply = {
+        "kind": "answer", "reading": "inherit", "question": "고쳐 쓴 합성 질문", "interpretation": "합성 해석",
+        "inherited": [], "options": [], "answer": RULE_ANSWER, "error": None,
+        "final_calls": [{"tool": "get_utilization", "arguments": {}}], "trace": RULE_TRACE,
+    }  # fmt: skip
+
+    def respond(saved, utterance, query_id, context):
+        seen.append((saved, utterance, query_id))
+        return SimpleNamespace(
+            state={"slots": None, "pending": None, "turns": [*(saved or {}).get("turns", []), {}]}, reply=reply
+        )
+
+    monkeypatch.setattr(dialogue, "respond", respond)
+    monkeypatch.setattr(dialogue, "dialogue_context", lambda: None)
+    memory = _Memory()
+    agent = InProcessAgent(memory)
+    out = agent.ask_turn("c1", "합성 1", "q1")
+    agent.ask_turn("c1", "합성 2", "q2")
+    assert seen[0][0] is None and len(seen[1][0]["turns"]) == 1  # 두 번째 턴은 저장한 상태를 받는다
+    assert len(memory.states["c1"]["turns"]) == 2
+    assert out.kind == "answer" and out.answer == RULE_ANSWER and out.failure is None
+    assert out.question == "고쳐 쓴 합성 질문" and out.final_calls == reply["final_calls"]
+    assert [c["tool"] for c in out.run_log["tool_calls"]] == ["get_utilization"]
+
+
+def test_turn_reply_maps_clarification_and_failure():
+    from watt_be.ports import turn_reply
+
+    clarify = turn_reply({
+        "kind": "clarification", "reading": "clarify", "text": "합성 되묻기", "options": [{"label": "a", "reply": "a"}],
+        "question": None, "interpretation": None, "answer": None, "error": None, "final_calls": [],
+    })  # fmt: skip
+    assert (
+        clarify.kind == "clarification" and clarify.options == [{"label": "a", "reply": "a"}] and clarify.run_log == {}
+    )
+    failed = turn_reply({
+        "kind": "answer", "reading": "verbatim", "question": "q", "interpretation": None, "answer": None,
+        "error": {"code": "tool_error", "message": "합성"}, "final_calls": [], "trace": None,
+    })  # fmt: skip
+    assert failed.failure == AgentFailure("tool_error", "합성") and failed.answer is None
+
+
+def test_ask_turn_without_memory_raises():
+    with pytest.raises(RuntimeError):
+        InProcessAgent().ask_turn("c1", "q", "q1")

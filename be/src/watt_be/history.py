@@ -15,6 +15,16 @@ from .users import User
 
 
 @dataclass(frozen=True)
+class TurnMark:
+    """대화 턴 표시(qa_history.conversation_id·turn_index·kind·interpretation). 되묻기 턴은 답·오류가 모두 없다."""
+
+    conversation_id: str
+    turn_index: int
+    kind: str  # answer | clarification
+    interpretation: str | None = None
+
+
+@dataclass(frozen=True)
 class QaRecord:
     """/api/ask 한 번. answer와 error_code 중 하나만 채운다. user 는 요청한 사람(그 시점 이름·소속)."""
 
@@ -32,6 +42,7 @@ class QaRecord:
     scope: dict[str, Any] | None = None  # 상세 검색 설비·기간(Q1)
     ref_docs: list[dict[str, Any]] | None = None  # 선택 문서(Q1 references, 최대 3건)
     run_log: dict[str, Any] | None = None  # X06 로그 레코드. AgentPort가 넘기면 채운다
+    turn: TurnMark | None = None  # 대화 턴이면 어느 대화의 몇 번째 턴인지(단일 턴 질의는 None)
 
     @property
     def status(self) -> str | None:
@@ -111,6 +122,52 @@ def _json(value: Any):  # noqa: ANN202 — psycopg Jsonb(지연 import)
     return Jsonb(value) if value is not None else None
 
 
+_INSERT = """
+INSERT INTO app.qa_history (query_id, question, user_id, user_login, user_name, user_team, auth_method,
+  status, error_code, error_message, answer, answer_schema, model, prompt_version, ext_llm_model,
+  tool_calls, validation, elapsed_ms, scope, ref_docs, run_log, conversation_id, turn_index, kind, interpretation)
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+RETURNING id
+"""
+
+
+def insert_record(conn: Any, record: QaRecord) -> int:
+    """열린 연결(트랜잭션) 안에서 이력 한 행을 넣고 id 를 돌려준다. 대화 턴 저장(conversations.py)도 같이 쓴다."""
+    meta, turn = record.meta, record.turn
+    answer = record.answer
+    row = conn.execute(
+        _INSERT,
+        (
+            record.query_id,
+            record.question,
+            record.user.id,
+            record.user.login_id,
+            record.user.name,
+            record.user.team,
+            record.auth_method,
+            record.status,
+            record.error_code,
+            record.error_message,
+            _json(answer),
+            record.answer_schema,
+            meta.get("model"),
+            meta.get("prompt_version"),
+            record.ext_llm_model or None,
+            _json(record.tool_calls),
+            _json(answer["validation"]) if answer and "validation" in answer else None,
+            record.elapsed_ms,
+            _json(record.scope),
+            _json(record.ref_docs),
+            _json(record.run_log),
+            turn.conversation_id if turn else None,
+            turn.turn_index if turn else None,
+            turn.kind if turn else None,
+            turn.interpretation if turn else None,
+        ),
+    ).fetchone()
+    return int(row[0])
+
+
 class PgHistoryStore:
     """watt_app 계정(db.connect). 이 계정은 이력을 추가·조회만 할 수 있다(app_schema.sql)."""
 
@@ -118,43 +175,8 @@ class PgHistoryStore:
         self._db = db
 
     def save(self, record: QaRecord) -> int:
-        from psycopg.types.json import Jsonb
-
-        meta = record.meta
         with connect(self._db) as conn:
-            row = conn.execute(
-                """
-                INSERT INTO app.qa_history (query_id, question, user_id, user_login, user_name, user_team, auth_method,
-                  status, error_code, error_message, answer, answer_schema, model, prompt_version, ext_llm_model,
-                  tool_calls, validation, elapsed_ms, scope, ref_docs, run_log)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                RETURNING id
-                """,
-                (
-                    record.query_id,
-                    record.question,
-                    record.user.id,
-                    record.user.login_id,
-                    record.user.name,
-                    record.user.team,
-                    record.auth_method,
-                    record.status,
-                    record.error_code,
-                    record.error_message,
-                    Jsonb(record.answer) if record.answer is not None else None,
-                    record.answer_schema,
-                    meta.get("model"),
-                    meta.get("prompt_version"),
-                    record.ext_llm_model or None,
-                    Jsonb(record.tool_calls) if record.tool_calls is not None else None,
-                    Jsonb(record.answer["validation"]) if record.answer and "validation" in record.answer else None,
-                    record.elapsed_ms,
-                    _json(record.scope),
-                    _json(record.ref_docs),
-                    _json(record.run_log),
-                ),
-            ).fetchone()
-        return int(row[0])
+            return insert_record(conn, record)
 
     def recent(self, limit: int) -> list[StoredRecord]:
         with connect(self._db) as conn:
@@ -187,7 +209,8 @@ class PgHistoryStore:
         with connect(self._db) as conn:
             rows = conn.execute(
                 f"SELECT {_COLUMNS}, answer->>'answer_summary' FROM app.qa_history"  # noqa: S608
-                " WHERE %(login)s::text IS NULL OR user_login = %(login)s ORDER BY id DESC LIMIT %(limit)s",
+                " WHERE (%(login)s::text IS NULL OR user_login = %(login)s) AND kind IS DISTINCT FROM 'clarification'"
+                " ORDER BY id DESC LIMIT %(limit)s",
                 {"login": user_login, "limit": limit},
             ).fetchall()
         return [StoredRecord(*row[:-1], answer_summary=row[-1]) for row in rows]

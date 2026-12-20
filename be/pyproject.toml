@@ -14,6 +14,7 @@ dependencies = [
   "jinja2>=3.1.6,<3.2",
   # 운영보고서 HTML → PDF. 시스템 라이브러리(pango·글꼴)는 be/Dockerfile 에서 넣는다
   "weasyprint>=70,<71",
+  "langgraph-checkpoint-postgres>=3,<4",
 ]
 
 [build-system]
