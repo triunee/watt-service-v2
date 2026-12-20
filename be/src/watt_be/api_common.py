@@ -59,9 +59,9 @@ def get_settings(request: Request) -> Settings:
     return request.app.state.settings
 
 
-def get_agent() -> AgentPort:
-    """요청마다 새로 만든다(그 요청의 run_log 를 들고 있다)."""
-    return InProcessAgent()
+def get_agent(request: Request) -> AgentPort:
+    """요청마다 새로 만든다(그 요청의 run_log 를 들고 있다). 대화 상태 저장소는 앱이 하나 들고 있다."""
+    return InProcessAgent(request.app.state.memory)
 
 
 def get_store(request: Request) -> HistoryStore | None:

@@ -600,6 +600,75 @@
         "title": "CheckFailure",
         "type": "object"
       },
+      "ClarifyOption": {
+        "properties": {
+          "label": {
+            "description": "버튼 글자",
+            "title": "Label",
+            "type": "string"
+          },
+          "reply": {
+            "description": "누르면 다음 턴 question 으로 보낼 문장",
+            "title": "Reply",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "reply"
+        ],
+        "title": "ClarifyOption",
+        "type": "object"
+      },
+      "ConversationCreated": {
+        "properties": {
+          "conversation_id": {
+            "title": "Conversation Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "conversation_id"
+        ],
+        "title": "ConversationCreated",
+        "type": "object"
+      },
+      "ConversationDetail": {
+        "properties": {
+          "conversation_id": {
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "turn_count": {
+            "title": "Turn Count",
+            "type": "integer"
+          },
+          "turns": {
+            "items": {
+              "$ref": "#/components/schemas/TurnResult"
+            },
+            "title": "Turns",
+            "type": "array"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "conversation_id",
+          "created_at",
+          "updated_at",
+          "turn_count",
+          "turns"
+        ],
+        "title": "ConversationDetail",
+        "type": "object"
+      },
       "CreateReport": {
         "properties": {
           "facility_ids": {
@@ -3653,6 +3722,169 @@
         "title": "TopFacility",
         "type": "object"
       },
+      "TurnError": {
+        "properties": {
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error_code",
+          "message"
+        ],
+        "title": "TurnError",
+        "type": "object"
+      },
+      "TurnRequest": {
+        "properties": {
+          "question": {
+            "description": "사용자 문장(되묻기 선택지를 누르면 그 reply)",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "TurnRequest",
+        "type": "object"
+      },
+      "TurnResult": {
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "06 답 원본(kind=answer 이고 답을 냈을 때)",
+            "title": "Answer"
+          },
+          "clarification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "되묻기 문장(kind=clarification)",
+            "title": "Clarification"
+          },
+          "conversation_id": {
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "elapsed_ms": {
+            "title": "Elapsed Ms",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TurnError"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "kind=answer 인데 답을 못 냈을 때"
+          },
+          "history_id": {
+            "title": "History Id",
+            "type": "integer"
+          },
+          "interpretation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "화면 해석 표시 줄. 되묻기는 null",
+            "title": "Interpretation"
+          },
+          "kind": {
+            "enum": [
+              "answer",
+              "clarification"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "options": {
+            "description": "되묻기 선택지. 답 턴은 []",
+            "items": {
+              "$ref": "#/components/schemas/ClarifyOption"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "query_id": {
+            "description": "답 턴은 GET /api/queries/{query_id} 로도 읽힌다",
+            "title": "Query Id",
+            "type": "string"
+          },
+          "question": {
+            "description": "사용자 원문",
+            "title": "Question",
+            "type": "string"
+          },
+          "rewritten_question": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "안쪽 그래프에 넘긴 단일 턴 질문. 되묻기는 null",
+            "title": "Rewritten Question"
+          },
+          "turn_index": {
+            "description": "대화 안 순서(1부터)",
+            "title": "Turn Index",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "conversation_id",
+          "turn_index",
+          "history_id",
+          "query_id",
+          "kind",
+          "question",
+          "rewritten_question",
+          "interpretation",
+          "answer",
+          "error",
+          "clarification",
+          "options",
+          "elapsed_ms",
+          "created_at"
+        ],
+        "title": "TurnResult",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -4624,6 +4856,211 @@
         "summary": "공개 가입. 만들면 바로 로그인(세션 쿠키). 같은 아이디 409, dev 모드 404",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/conversations": {
+      "post": {
+        "operationId": "create_conversation_api_conversations_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "새 대화",
+        "tags": [
+          "conversations"
+        ]
+      }
+    },
+    "/api/conversations/{conversation_id}": {
+      "get": {
+        "operationId": "get_conversation_api_conversations__conversation_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "대화와 턴 목록(새로고침·이어 보기)",
+        "tags": [
+          "conversations"
+        ]
+      }
+    },
+    "/api/conversations/{conversation_id}/turns": {
+      "post": {
+        "operationId": "ask_turn_api_conversations__conversation_id__turns_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TurnRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TurnResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "대화 한 턴(동기). 답·되묻기·실패 모두 200 으로 돌려주고 이력에 남긴다",
+        "tags": [
+          "conversations"
         ]
       }
     },

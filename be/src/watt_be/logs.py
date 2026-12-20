@@ -126,8 +126,12 @@ class LogStore(Protocol):
     def detail(self, query_id: str) -> LogRecord | None: ...
 
 
+# 되묻기 턴(멀티턴, 답·오류 모두 없음)은 질의 로그 집계·목록에 넣지 않는다. 행은 qa_history 에 남는다
+_NOT_CLARIFICATION = "kind IS DISTINCT FROM 'clarification'"
+
+
 def _period(start: date | None, end: date | None, params: dict[str, Any]) -> list[str]:
-    parts = []
+    parts = [_NOT_CLARIFICATION]
     if start:
         parts.append(f"{_DAY} >= %(start)s")
         params["start"] = start
@@ -185,7 +189,7 @@ class PgLogStore:
                 params,
             ).fetchall()
             total = conn.execute(f"SELECT count(*) FROM app.qa_history h{where}", params).fetchone()[0]  # noqa: S608
-            total_all = conn.execute("SELECT count(*) FROM app.qa_history").fetchone()[0]
+            total_all = conn.execute(f"SELECT count(*) FROM app.qa_history WHERE {_NOT_CLARIFICATION}").fetchone()[0]  # noqa: S608
             models = conn.execute(
                 "SELECT DISTINCT model FROM app.qa_history WHERE model IS NOT NULL ORDER BY model"
             ).fetchall()

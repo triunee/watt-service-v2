@@ -57,6 +57,40 @@ ALTER TABLE app.qa_history ADD COLUMN IF NOT EXISTS scope    jsonb;  -- 상세 �
 ALTER TABLE app.qa_history ADD COLUMN IF NOT EXISTS ref_docs jsonb;  -- 선택 문서(최대 3건: 구분·ID·제목). references 는 예약어
 ALTER TABLE app.qa_history ADD COLUMN IF NOT EXISTS run_log  jsonb;  -- X06 로그 레코드(시도·단계 시간·도구). AgentPort가 넘기면 채운다
 
+-- 대화(멀티턴, 고도화 3단계). 한 행 = 대화 하나. 턴은 qa_history 에 한 행씩 남고, 대화 상태(칸·되물을 칸·턴 기록)는
+-- LangGraph 체크포인터가 lg 스키마에 thread_id = id 로 저장한다(be/src/watt_be/conversation_memory.py).
+-- watt_app 은 추가·조회와 턴 수·마지막 시각 수정만 한다. 지우지 않는다(이력 연결 유지)
+CREATE TABLE IF NOT EXISTS app.conversations (
+  id          uuid        PRIMARY KEY,                     -- be 가 만든다(uuid4)
+  user_id     bigint      NOT NULL REFERENCES app.users (id),
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  updated_at  timestamptz NOT NULL DEFAULT now(),          -- 마지막 턴 시각
+  turn_count  integer     NOT NULL DEFAULT 0 CHECK (turn_count >= 0)
+);
+
+CREATE INDEX IF NOT EXISTS conversations_user_idx ON app.conversations (user_id, updated_at DESC);
+
+-- 대화 턴(멀티턴). 단일 턴 질의(/api/ask·/api/queries)는 네 칸 모두 NULL 이다. 이전 행도 NULL 로 남는다
+ALTER TABLE app.qa_history ADD COLUMN IF NOT EXISTS conversation_id uuid REFERENCES app.conversations (id);
+ALTER TABLE app.qa_history ADD COLUMN IF NOT EXISTS turn_index      integer;  -- 대화 안 순서(1부터)
+ALTER TABLE app.qa_history ADD COLUMN IF NOT EXISTS kind            text;     -- answer | clarification(되묻기, 답 없음)
+ALTER TABLE app.qa_history ADD COLUMN IF NOT EXISTS interpretation  text;     -- 화면 해석 표시 줄(되묻기 턴은 NULL)
+ALTER TABLE app.qa_history
+  DROP CONSTRAINT IF EXISTS qa_history_kind,
+  ADD CONSTRAINT qa_history_kind CHECK (kind IS NULL OR kind IN ('answer', 'clarification'));
+ALTER TABLE app.qa_history
+  DROP CONSTRAINT IF EXISTS qa_history_turn,
+  ADD CONSTRAINT qa_history_turn CHECK ((conversation_id IS NULL AND turn_index IS NULL AND kind IS NULL)
+                                        OR (conversation_id IS NOT NULL AND turn_index IS NOT NULL AND kind IS NOT NULL));
+-- 답과 오류 중 하나만. 되묻기 턴만 둘 다 비어 있다
+ALTER TABLE app.qa_history
+  DROP CONSTRAINT IF EXISTS qa_history_outcome,
+  ADD CONSTRAINT qa_history_outcome
+    CHECK (CASE WHEN kind = 'clarification' THEN answer IS NULL AND error_code IS NULL
+                ELSE (answer IS NULL) <> (error_code IS NULL) END);
+CREATE UNIQUE INDEX IF NOT EXISTS qa_history_conversation_turn_uq
+  ON app.qa_history (conversation_id, turn_index) WHERE conversation_id IS NOT NULL;
+
 -- 스크랩·보고서. 완성한 뒤 한 번에 넣고 고치지 않는다. 지우기는 deleted_at 표시만 한다
 -- (참고한 문서 쪽에 "삭제됨"을 보여 주려면 원본 행이 남아야 한다).
 -- 본인 문서만·자동 보고서 제외 삭제는 be 쿼리 조건으로 막는다: UPDATE (deleted_at) 는 열 권한이라 행을 가리지 않는다.
@@ -135,7 +169,7 @@ CREATE INDEX IF NOT EXISTS report_events_time_idx     ON app.report_events (occu
 -- 남아 있으면 이 파일을 거치지 않은 새 app 표가 처음부터 watt_app 수정·삭제 가능해진다
 ALTER DEFAULT PRIVILEGES FOR ROLE watt IN SCHEMA app REVOKE ALL ON TABLES FROM watt_app, watt_readonly;
 ALTER DEFAULT PRIVILEGES FOR ROLE watt IN SCHEMA app REVOKE ALL ON SEQUENCES FROM watt_app, watt_readonly;
-REVOKE ALL ON app.qa_history, app.users, app.documents, app.report_events FROM watt_app, watt_readonly;
+REVOKE ALL ON app.qa_history, app.users, app.documents, app.report_events, app.conversations FROM watt_app, watt_readonly;
 -- id 는 GENERATED ALWAYS AS IDENTITY 라 추가할 때 시퀀스 권한이 필요 없다. 기본 권한으로 받은 시퀀스 권한도 거둔다
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA app FROM watt_app, watt_readonly;
 GRANT SELECT, INSERT ON app.qa_history TO watt_app;
@@ -148,13 +182,17 @@ GRANT SELECT, INSERT ON app.documents TO watt_app;
 GRANT UPDATE (deleted_at) ON app.documents TO watt_app;
 -- 보고서 실행 기록은 추가·조회만
 GRANT SELECT, INSERT ON app.report_events TO watt_app;
-GRANT SELECT ON app.qa_history, app.documents, app.report_events TO watt_readonly;
+-- 대화는 추가·조회와 턴 수·마지막 시각(turn_count·updated_at 열)만 고친다. 주인·만든 시각은 고칠 수 없다
+GRANT SELECT, INSERT ON app.conversations TO watt_app;
+GRANT UPDATE (turn_count, updated_at) ON app.conversations TO watt_app;
+GRANT SELECT ON app.qa_history, app.documents, app.report_events, app.conversations TO watt_readonly;
 -- 읽기 전용 계정(조회·분석용)에는 비밀번호 해시를 보이지 않는다
 GRANT SELECT (id, login_id, name, team, session_version, active, created_at) ON app.users TO watt_readonly;
 
 COMMENT ON TABLE app.users IS '확장 경로 사용자(잠정). 비밀번호는 scrypt 해시만. 공개 가입(api, 추가만)과 관리 make user-add·user-disable';
 COMMENT ON TABLE app.qa_history IS '/api/ask 질의·답 이력(잠정, P3-B01). 한 행 = 요청 한 번. 추가만 가능';
 COMMENT ON TABLE app.documents IS '스크랩·보고서(잠정, P3-B01·B02). 추가만, 삭제는 deleted_at 표시';
+COMMENT ON TABLE app.conversations IS '대화(멀티턴). 턴은 qa_history(conversation_id·turn_index), 상태는 lg 체크포인터. 추가만, 턴 수·시각만 수정';
 COMMENT ON TABLE app.report_events IS '운영보고서 생성·출력 실행 기록(P3-B02). 추가만. 질문 이력과 분리';
 
 \ir app_privilege_check.sql

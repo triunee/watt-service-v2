@@ -29,6 +29,7 @@ from . import (
     routes_alarms,
     routes_auth,
     routes_catalog,
+    routes_conversations,
     routes_dashboard,
     routes_documents,
     routes_logs,
@@ -45,6 +46,8 @@ from .api_common import (  # get_agent·get_current_user 는 테스트가 여기
     get_user_store,
 )
 from .catalog import PgDataCatalog
+from .conversation_memory import PgConversationMemory
+from .conversations import PgConversationStore
 from .deps import check_db, check_llm
 from .documents import PgDocumentStore
 from .history import HistoryStore, PgHistoryStore, QaRecord, StoredRecord
@@ -122,6 +125,8 @@ def _save(store: HistoryStore | None, record: QaRecord) -> int | None:
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     check_startup(app.state.settings)  # 서버 기동 때만. 테스트·OpenAPI 내보내기는 거치지 않는다
+    if app.state.memory is not None:
+        app.state.memory.try_setup()  # lg 체크포인트 표(watt_app). 실패해도 뜨고 첫 대화 요청 때 다시 한다
     yield
 
 
@@ -138,6 +143,8 @@ def create_app() -> FastAPI:
     app.state.users = PgUserStore(settings.db) if settings.db.enabled else None
     app.state.catalog = PgDataCatalog(settings.db) if settings.db.enabled else None
     app.state.documents = PgDocumentStore(settings.db) if settings.db.enabled else None
+    app.state.conversations = PgConversationStore(settings.db) if settings.db.enabled else None
+    app.state.memory = PgConversationMemory(settings.db) if settings.db.enabled else None
     app.state.logs = PgLogStore(settings.db) if settings.db.enabled else None
     app.state.report_store = PgReportStore(settings.db) if settings.db.enabled else None
     app.state.replay_clock = PgReplayClock(settings.db) if settings.db.enabled else None
@@ -156,6 +163,7 @@ def create_app() -> FastAPI:
     app.add_exception_handler(RequestValidationError, _bad_request)
     app.include_router(routes_auth.router)
     app.include_router(routes_queries.router)
+    app.include_router(routes_conversations.router)
     app.include_router(routes_catalog.router)
     app.include_router(routes_reports.router)
     app.include_router(routes_documents.router)
