@@ -211,5 +211,5 @@ uv run python -m watt_ai.eval.plan_accuracy compare out/plan_accuracy/*.json --o
 | `requirements-qwen35.txt` | 학습·변환 패키지 고정(transformers 5.27.1, trl 1.20.0, peft 0.22.0, bitsandbytes 0.51.0, flash-linear-attention 0.6.1) |
 | `ollama/watt-qwen3.5-{lora,orig}-9b-{q4km,q8}.Modelfile` | 맥 Ollama 태그 `watt-qwen3.5-{lora,orig}:9b-{q4km,q8}-ctx8192`. `RENDERER qwen3.5`·`PARSER qwen3.5` |
 
-GGUF 변환은 llama.cpp v1.2.0(커밋 `7b923e60`, `Qwen3_5ForConditionalGeneration`·`Qwen3_5ForCausalLM` 변환기 포함)의
+GGUF 변환은 llama.cpp 태그 b11845(커밋 `9ff0d7e9`, 맥 Ollama 0.40.11과 같은 빌드, `Qwen3_5ForCausalLM` 변환기 포함)의
 `convert_hf_to_gguf.py --outtype bf16 --no-mtp` 다음 `llama-quantize Q4_K_M`·`Q8_0` 순서다. 절차·비용·사용자 결정은 [RUNBOOK.md Q35 절](RUNBOOK.md).

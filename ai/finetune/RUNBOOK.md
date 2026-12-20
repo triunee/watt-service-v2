@@ -1136,7 +1136,7 @@ scp -P <SSH 포트> /tmp/provided.tgz root@<Pod 주소>:/workspace/
 git clone <저장소> /workspace/watt-service && cd /workspace/watt-service && git checkout <이 PR 커밋>
 mkdir -p /workspace/watt-data && tar xzf /workspace/provided.tgz -C /workspace/watt-data
 export GPU_PRICE=<콘솔에 표시된 시간당 $>   # 필수. PROFILE=qwen3.5-9b-ollama·QUANT=bf16·LR=1e-4는 기본값(4090일 때만 QUANT=4bit)
-bash ai/finetune/runpod_qwen35.sh setup     # 드라이버 CUDA·VRAM 확인, venv·llama.cpp(v1.2.0 7b923e60)·베이스(revision c2022362) 준비
+bash ai/finetune/runpod_qwen35.sh setup     # 드라이버 CUDA·VRAM 확인, venv·llama.cpp(b11845 9ff0d7e9)·베이스(revision c2022362) 준비
 export PATH=$HOME/.local/bin:$PATH          # uv를 새로 깔았으면
 bash ai/finetune/runpod_qwen35.sh data      # 제공 데이터 sha256 → e4v2 해시 4개 → rerender → 렌더 해시. 실패하면 이후 단계가 막힌다
 bash ai/finetune/runpod_qwen35.sh check     # 템플릿 50건 일치, max_seq(4736 또는 5120)
@@ -1186,6 +1186,9 @@ LLM_MODEL=watt-qwen3.5-orig:9b-q4km-ctx8192 uv run python -m watt_ai.eval.plan_a
   4090 + 4bit로 갈 때는 bitsandbytes 0.51 동작도 처음 확인한다.
 - 실제 9B 가중치를 `Qwen3_5ForCausalLM`으로 읽을 때 빠지는 키가 없는지. 작은 무작위 모델에서는 missing 0이었다. `smoke` 로그에서 확인한다.
 - llama.cpp `convert_hf_to_gguf.py`가 텍스트만 다시 저장한 병합본(`Qwen3_5ForCausalLM`, `model_type qwen3_5_text`)을 변환하는지, 그 GGUF를 맥 Ollama 0.40.11이 읽는지.
-  v1.2.0 소스에 `Qwen3_5ForCausalLM` 등록과 `--no-mtp`가 있음을 읽어서 확인했다. 맥에서 작은 모델로 변환해 보는 것은 auto mode가 막아 실행하지 않았다.
+  1차(2026-12-19)에 v1.2.0(`7b923e60`)으로 변환한 GGUF는 Ollama 0.40.11이 열지 못했다(합쳐진 텐서 이름이 다르다).
+  Ollama가 쓰는 llama.cpp와 같은 **b11845**(`9ff0d7e9`)로 다시 변환해 열렸고, 그래서 스크립트를 b11845로 고정했다.
+  b11845 소스에 `Qwen3_5ForCausalLM` 등록(`conversion/qwen.py`)과 `--no-mtp`(`Qwen3NextModel`의 MTP 믹스인을 상속)가 있음을 읽어서 확인했다.
+  Ollama를 올리면 그 버전이 쓰는 llama.cpp 빌드로 이 고정값도 같이 바꾼다.
   공식 `qwen3.5:9b-q4_K_M` GGUF도 llama.cpp 형식(arch `qwen35`, MTP 없음, 비전은 별도 mmproj)이라 같은 경로가 통할 가능성이 높다.
 - 처리량·시간·비용 추정(Q35-2)은 실측이 아니다.

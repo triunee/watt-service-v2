@@ -22,7 +22,8 @@ QUANT=${QUANT:-bf16}
 LR=${LR:-1e-4}
 WORK=${WORK:-/workspace}
 QWEN_REV=c202236235762e1c871ad0ccb60c8ee5ba337b9a        # Qwen/Qwen3.5-9B, 2026-12-18 확인
-LLAMA_CPP_COMMIT=7b923e60af99239b876f33c192b736623ab573cf # ggml-org/llama.cpp v1.2.0(2026-12-16), Qwen3_5 변환기 포함
+LLAMA_CPP_TAG=b11845                                       # 맥 Ollama 0.40.11이 쓰는 llama.cpp와 같은 빌드(v1.2.0 GGUF는 Ollama가 못 연다)
+LLAMA_CPP_COMMIT=9ff0d7e90f0faaa7c16017e6dcf9cf91c50a100e # ggml-org/llama.cpp 태그 b11845, Qwen3_5 변환기·--no-mtp 포함
 TORCH_INDEX=${TORCH_INDEX:-https://download.pytorch.org/whl/cu132}
 LORA_REGEX='^model\.layers\.\d+\.(self_attn\.(q|k|v|o)_proj|linear_attn\.(in_proj_qkv|in_proj_z|out_proj)|mlp\.(gate|up|down)_proj)$'
 
@@ -78,7 +79,7 @@ step_setup() {
   uv venv "$VENV" --python 3.12
   uv pip install --python "$PY" -r ai/finetune/requirements-qwen35.txt \
     --extra-index-url "$TORCH_INDEX" --index-strategy unsafe-best-match
-  [ -d "$LLAMA/.git" ] || git clone -q --depth 1 --branch v1.2.0 https://github.com/ggml-org/llama.cpp "$LLAMA"
+  [ -d "$LLAMA/.git" ] || git clone -q --depth 1 --branch "$LLAMA_CPP_TAG" https://github.com/ggml-org/llama.cpp "$LLAMA"
   [ "$(git -C "$LLAMA" rev-parse HEAD)" = "$LLAMA_CPP_COMMIT" ] || die "llama.cpp 커밋이 고정값과 다르다"
   uv pip install --python "$PY" "$LLAMA/gguf-py"
   cmake -S "$LLAMA" -B "$LLAMA/build" -G Ninja -DGGML_CUDA=OFF -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF >/dev/null
