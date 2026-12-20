@@ -21,11 +21,11 @@
 | 폴더 | 패키지 | 담당 | 내용 |
 |---|---|---|---|
 | `contracts/` | `watt_contracts` | 전원 | 06 답변 스키마·예시, 공용 코드표(status·caveat), API 스키마 |
-| `data/` | `watt_data` | 어채은 | 제공 데이터 경로·해시 확인, 조회·계산 함수, 근거표·알림, ETL·DB 스키마 |
-| `ai/` | `watt_ai` | 강건재·이주영 | `core` 커널(계산 연결·답 조립·검증·대화 턴 해석), `agent` 흐름 제어(LangGraph 그래프, 바깥 대화 그래프)와 LLM 호출(`ChatOpenAI`)·상세 설명, `ext` 확장·미세조정 데이터, `eval` 평가 도구 |
-| `be/` | `watt_be` | 양세윤 | FastAPI. `AgentPort`로 ai 호출, DB `app` 스키마 소유, 대화 API·`lg` 체크포인터·`RuntimePolicy`(429·409) |
-| `fe/` | (npm) | 오희택 | React + Vite. be의 OpenAPI만 사용 |
-| `infra/` | — | 양세윤·Infra | DB 초기화·권한, 점검 스크립트, `checks/`(경계·위생 검사) |
+| `data/` | `watt_data` | Data | 제공 데이터 경로·해시 확인, 조회·계산 함수, 근거표·알림, ETL·DB 스키마 |
+| `ai/` | `watt_ai` | AI | `core` 커널(계산 연결·답 조립·검증·대화 턴 해석), `agent` 흐름 제어(LangGraph 그래프, 바깥 대화 그래프)와 LLM 호출(`ChatOpenAI`)·상세 설명, `ext` 확장·미세조정 데이터, `eval` 평가 도구 |
+| `be/` | `watt_be` | BE | FastAPI. `AgentPort`로 ai 호출, DB `app` 스키마 소유, 대화 API·`lg` 체크포인터·`RuntimePolicy`(429·409) |
+| `fe/` | (npm) | FE | React + Vite. be의 OpenAPI만 사용 |
+| `infra/` | — | Infra | DB 초기화·권한, 점검 스크립트, `checks/`(경계·위생 검사) |
 | `docs/` | — | 전원 | `decisions/` 결정로그, `guides/` 안내 |
 
 루트의 `run_batch.py`는 질문 1개를 06 답 1개로 바꾸는 일괄 실행 입구다. 제출 요건은 아니지만 평가 도구(`run_public`·`make score`)가 쓰므로 남긴다.

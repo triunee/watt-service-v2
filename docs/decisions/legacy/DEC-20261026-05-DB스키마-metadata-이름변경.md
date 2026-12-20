@@ -1,6 +1,6 @@
 # DEC-20261026-05 — DB 스키마 이름 `evidence` → `metadata`
-- 상태: **적용**(2026-10-26, 저장소 기준. `main` 반영: PR #9 병합 커밋 `ba166f8a489012279119027f10b2ffb1d2ec887a`). 경과: 데이터 결정 리드(어채은) 지시로 구현·임시 DB 검증(2026-10-26) → 이름 범위 B안(사용자 결정) → 인프라 결정 리드(양세윤) 구두 확인: 사용자가 전달함(2026-10-26). 확인 시각·발언 내용은 기록이 없어 적지 않음 → `main` 반영. **공용·운영 서버 적용 없음**(통합 서버를 아직 띄우지 않음, `docs/인프라/DB_접속_안내.md`)
-- 제안자 / Jira 일감: 어채은(`EOCHAEEUN`) / 미정
+- 상태: **적용**(2026-10-26, 저장소 기준. `main` 반영: PR #9 병합 커밋 `ba166f8a489012279119027f10b2ffb1d2ec887a`). 경과: 데이터 결정 리드(Data) 지시로 구현·임시 DB 검증(2026-10-26) → 이름 범위 B안(사용자 결정) → 인프라 결정 리드(BE) 구두 확인: 사용자가 전달함(2026-10-26). 확인 시각·발언 내용은 기록이 없어 적지 않음 → `main` 반영. **공용·운영 서버 적용 없음**(통합 서버를 아직 띄우지 않음, `docs/인프라/DB_접속_안내.md`)
+- 제안자 / Jira 일감: Data(`EOCHAEEUN`) / 미정
 - 작성일: 2026-10-26
 - 관련 이슈 / 작업 문서: 작업 브랜치 `work/data-db-schema-metadata`, 실행 안내 [`DB/migrations/20261026_schema_evidence_to_metadata/README.md`](../../DB/migrations/20261026_schema_evidence_to_metadata/README.md), 선행 [DEC-20261025-04](DEC-20261025-04-근거폴더-METADATA-이동.md)(폴더 이동), 재사용한 이전 작업 `work/data-metadata` `85013e4`
 - 영향을 받는 분야·작업자: 데이터(적재 코드·검증), 인프라(서버 DB 전환·계정·배포 순서, 공용 계약인 DB 스키마). LLM·UI는 응답 계약이 그대로라 참고
@@ -9,7 +9,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 담당자 | 어채은(데이터 결정 리드, `CONTRIBUTING.md` 브랜치 표, 이번 변경 지시). 커밋 작성자 `EOCHAEEUN` |
+| 담당자 | Data(데이터 결정 리드, `CONTRIBUTING.md` 브랜치 표, 이번 변경 지시). 커밋 작성자 `EOCHAEEUN` |
 | 작업 브랜치 | `work/data-db-schema-metadata-followup`(최신. `work/data-db-schema-metadata` `09bc3e9` 위에 후속 보완 커밋을 더한 브랜치). 처음 작업은 `work/data-db-schema-metadata`. 두 브랜치 모두 PR #9로 `main`에 포함됐고 2026-10-26 삭제 |
 | 담당 범위 | PostgreSQL 근거 3개 표의 스키마 이름 `evidence` → `metadata`: `CREATE SCHEMA`·스키마 한정 참조(`etl.py`·`mapping.json`·`schema.sql`·`repository.py`·`verify.sql`·`check_existing_schema.sql`·`pg16_check.sh`·`test_dataset.py`), 기존 DB 전환·되돌리기 SQL, 임시 PG16 검증 도구, 현재 안내 문서. 범위 밖: 응답 JSON `evidence` 필드, `evidence_build_id`, 표·열·파일 이름, `--evidence`·`EVIDENCE_RESULTS`, 계산·알림 판정, 다른 스키마, 서버 DB 작업 |
 | 작업 기준 커밋 | 처음 작업 `43b0aa5d740d17e0aeebd21f2506f613d2e3c960`(`work/data-evidence-to-metadata` HEAD = 통합 기준 `f663ef6`(main `fdd7ce0` + #5·#7·#6·#1·#2 로컬 `merge --no-ff`) + 폴더 이동 커밋. 승인·`main` 반영 아님). 후속 보완 `09bc3e922d6a4792cb29beab80da21c34d223b9f` |
@@ -28,7 +28,7 @@
 
 ## 결정이 필요한 이유
 
-사용자(어채은)가 2026-10-26에 근거 폴더 이동(DEC-04)에 이어 PostgreSQL 스키마 이름도 `evidence` → `metadata`로 바꾸라고 지시했다. DB 스키마는 `CONTRIBUTING.md`의 공용 계약이라 구현 전에 이 결정로그에 남기고 영향 분야 결정 리드의 OK를 받는다. 이 문서는 승인 기록이 아니다.
+사용자(Data)가 2026-10-26에 근거 폴더 이동(DEC-04)에 이어 PostgreSQL 스키마 이름도 `evidence` → `metadata`로 바꾸라고 지시했다. DB 스키마는 `CONTRIBUTING.md`의 공용 계약이라 구현 전에 이 결정로그에 남기고 영향 분야 결정 리드의 OK를 받는다. 이 문서는 승인 기록이 아니다.
 
 **DEC-04와 승인 범위가 다르다.** DEC-04는 저장소 폴더 경로(`EVIDENCE/` → `METADATA/`)만 다루고 DB 스키마·SQL·`load_id`를 바꾸지 않았다. 이 결정은 DB 스키마 이름과 그에 따른 `load_id`·서버 전환 절차를 다룬다. 한쪽 승인이 다른 쪽 승인을 뜻하지 않는다.
 
@@ -107,7 +107,7 @@ A를 권한다. 인덱스 이름도 바꾸는 이유: 스키마 이름만 바꾸
 
 ## 이름 범위: B안(2026-10-26, 사용자 결정)
 
-- 결정한 사람: 사용자(데이터 결정 리드 어채은)의 작업 지시. 이 결정은 데이터 쪽 이름 범위만 정한다. 이 문서의 인프라 확인(아래 표 인프라 칸)을 대신하지 않는다.
+- 결정한 사람: 사용자(데이터 결정 리드 Data)의 작업 지시. 이 결정은 데이터 쪽 이름 범위만 정한다. 이 문서의 인프라 확인(아래 표 인프라 칸)을 대신하지 않는다.
 - 내용
   - 폴더 `METADATA/`(DEC-04)와 DB 스키마 `metadata`(이 결정)만 바꾼다.
   - 표 `metadata.gen_evidence_daily`, 열 `evidence_build_id`, 생성기·파일 이름, ETL 인자 `--evidence`, 환경변수 `EVIDENCE_RESULTS`, 적재 형식 `watt-pg-v2`, 알림 응답 필드·버전 0.1, 평가·UI 답변 JSON `evidence`는 그대로 둔다.
@@ -123,8 +123,8 @@ A를 권한다. 인덱스 이름도 바꾸는 이유: 스키마 이름만 바꾸
 ## 의견 및 승인
 | 분야/역할 | 검토자 | 의견·OK 여부 | 날짜 |
 |---|---|---|---|
-| 데이터 | 어채은 | 제안자. 변경 지시(구현 진행) | 2026-10-26 |
-| 인프라(DB 스키마·서버 전환) | 양세윤 | OK(구두, 사용자 전달). 이어서 인프라 결정 리드가 문서로 확인함(2026-10-26): 스키마 이름 `metadata`를 통합 서버 기준으로 받는다. 새 서버 DB는 DEC-20261026-06 3-B 절차(`DB/admin/prepare_data_schemas.sql`)로 처음부터 `metadata`라 전환이 필요 없다. 기존 `evidence` DB를 전환할 일이 생기면 이 문서의 전환 절차를 인프라가 실행한다. "결정할 것" 2~5의 답은 기록 없음 | 2026-10-26 |
+| 데이터 | Data | 제안자. 변경 지시(구현 진행) | 2026-10-26 |
+| 인프라(DB 스키마·서버 전환) | BE | OK(구두, 사용자 전달). 이어서 인프라 결정 리드가 문서로 확인함(2026-10-26): 스키마 이름 `metadata`를 통합 서버 기준으로 받는다. 새 서버 DB는 DEC-20261026-06 3-B 절차(`DB/admin/prepare_data_schemas.sql`)로 처음부터 `metadata`라 전환이 필요 없다. 기존 `evidence` DB를 전환할 일이 생기면 이 문서의 전환 절차를 인프라가 실행한다. "결정할 것" 2~5의 답은 기록 없음 | 2026-10-26 |
 
 ## 결정 및 적용
 - 결정 내용: DB 스키마 이름을 `evidence`에서 `metadata`로 바꾼다(A). 이름 범위는 B안(위 "이름 범위")
@@ -132,4 +132,4 @@ A를 권한다. 인덱스 이름도 바꾸는 이유: 스키마 이름만 바꾸
 - Confluence 최종 기록 링크:
 - Confluence 업로드 날짜:
 - 반영할 코드·문서·Seed: `main` `ba166f8`(PR #9)에 반영됨. 기존 DB 전환 SQL은 `DB/migrations/20261026_schema_evidence_to_metadata/`
-- 적용 확인자 / 날짜: 어채은(지시) / 2026-10-26, `main` `3a4d013`에서 확인. 서버 적용 없음(통합 서버 미구축)
+- 적용 확인자 / 날짜: Data(지시) / 2026-10-26, `main` `3a4d013`에서 확인. 서버 적용 없음(통합 서버 미구축)

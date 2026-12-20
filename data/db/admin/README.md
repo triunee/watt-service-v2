@@ -12,7 +12,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 담당자 | 데이터 쪽 구현: 어채은(데이터 결정 리드, `CONTRIBUTING.md` 브랜치 표). 서버 반영: 양세윤(인프라 결정 리드, DEC-06 제안자) |
+| 담당자 | 데이터 쪽 구현: Data(데이터 결정 리드, `CONTRIBUTING.md` 브랜치 표). 서버 반영: BE(인프라 결정 리드, DEC-06 제안자) |
 | 작업 브랜치 | `work/data-3b-precreated-load`. (2026-10-26 갱신) 인프라 골격과 합친 `work/main-integration-20261026`으로 push해 PR #9로 병합했고, 두 브랜치는 병합 뒤 삭제했다 |
 | 담당 범위 | 포함: `data/db/etl.py --schema-mode create\|precreated`, 이 폴더의 관리자 SQL 2개, `data/db/test_admin_sql.py`, `tests/integration/verify_3b_load.py`, 검증 기록 `data/db/results/b_plan_3b_20261026/`, 관련 안내. 범위 밖: 인프라 파일(`infra/db/db_init.sql`·`Makefile`·`docker-compose.yml`·`.dockerignore`, 브랜치 `work/infra-skeleton`), 공용 서버 적용, 실제 검토·활성화, DEC-08 명칭 통일 |
 | 작업 기준 커밋 | `bc4fb52bf895894c48fd1682ba02b609de38da3c`(3-B 사전 생성 모드). 그 기준은 DB 최종 통합 후보 `4b4ae9cc47f56d890a2002ff0f40072f3894d3d3`다. 그 위에 `main` `094bec0770e57db8a2944fe73d93c0a6fdc4d78f`을 merge했다(문서 충돌 7개 해결, 코드 변경 없음) |
@@ -20,7 +20,7 @@
 | 현재 변경 내용 | 3-B: 사전 생성 모드(`CREATE SCHEMA` 없이 스키마 존재·소유자·다른 소유자 객체·TEMP를 확인하고, `precheck.sql`도 출력), 관리자 SQL 2개, 정적 테스트, 제한 계정 PG16 검증기. 검증기에 `verify.sql` 단계와 사전 점검 실패 사례를 추가했다. 최신 `main` merge. 이 안내와 검증 기록 |
 | 검증 명령·결과·근거 | [검증 기록](../results/b_plan_3b_20261026/README.md) 참고. 요약: 3-B 54개 기대대로(정상 22·예상 실패 32), create 모드 `pg16_check.sh` 9단계, DEC-05 전환 PASS 52·독립 검증 35, `PREFLIGHT_OK`(pytest 232), 문서 검사 오류 0, DB 단위 테스트 42 통과·7 skip(DB 연결 계약 테스트, PG16 실행에서 통과) |
 | 미실행 검증과 이유 | 공용·운영 DB(범위 밖), 인프라 compose(`make db-init`)와 결합 실행(인프라 브랜치 파일이라 수정·실행하지 않음), GitHub Actions(`on: []`), PostgreSQL 16.15 외 버전, 다른 팀원 PC, 실제 검토·활성화 |
-| 의존 사항·결정 대기 | 선행: #6·#7((2026-10-26 갱신) `main` 반영), [DEC-20261025-04](../../docs/decisions/legacy/DEC-20261025-04-근거폴더-METADATA-이동.md)(폴더, 제안), [DEC-20261026-05](../../docs/decisions/legacy/DEC-20261026-05-DB스키마-metadata-이름변경.md)(스키마, 제안). 결정 대기: DEC-06 3-B(인프라 제안, 데이터 의견 기록 대기), [DEC-20261025-03](../../docs/decisions/legacy/DEC-20261025-03-대용량-근거파일-보관.md) 대상 경로 변경 확인(인프라). 결정할 사람: 데이터 어채은, 인프라 양세윤 (2026-10-26 갱신) DEC-04·05 적용(인프라 구두 확인, 사용자 전달), DEC-03 대상 경로는 그 확인에 포함, DEC-06 논의 중(데이터·인프라 합의, 백엔드·LLM·UI 대기)(PR #11) |
+| 의존 사항·결정 대기 | 선행: #6·#7((2026-10-26 갱신) `main` 반영), [DEC-20261025-04](../../docs/decisions/legacy/DEC-20261025-04-근거폴더-METADATA-이동.md)(폴더, 제안), [DEC-20261026-05](../../docs/decisions/legacy/DEC-20261026-05-DB스키마-metadata-이름변경.md)(스키마, 제안). 결정 대기: DEC-06 3-B(인프라 제안, 데이터 의견 기록 대기), [DEC-20261025-03](../../docs/decisions/legacy/DEC-20261025-03-대용량-근거파일-보관.md) 대상 경로 변경 확인(인프라). 결정할 사람: 데이터 Data, 인프라 BE (2026-10-26 갱신) DEC-04·05 적용(인프라 구두 확인, 사용자 전달), DEC-03 대상 경로는 그 확인에 포함, DEC-06 논의 중(데이터·인프라 합의, 백엔드·LLM·UI 대기)(PR #11) |
 | 다음 작업 순서 | (2026-10-26 갱신) 1) 인프라 결정 리드: 5절에 남은 항목(`make`·compose 연결, DEC-06 정정, DB 접속 안내)과 7절 보완 2) DEC-06·07의 백엔드·LLM·UI 확인(DEC-04·05 인프라 확인과 DEC-06 데이터 의견은 PR #11로 기록됨) 3) 승인 뒤 서버 반영(인프라). 작성 당시 순서(반영 순서·PR base 결정 → push·PR)는 PR #9로 끝났다 |
 | 관련 PR | (2026-10-26 갱신) [#9](https://github.com/WATT-TF/WATT_SERVICE/pull/9)(병합). 작성 당시에는 없음 |
 | 작업 상태 | 작성 완료(검토·결정 대기) |

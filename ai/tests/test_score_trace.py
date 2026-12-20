@@ -84,7 +84,7 @@ def test_figure_scope_is_checked_against_its_evidence(figure: dict, filter_text:
 
 
 def test_merged_calls_without_source_ref_offset_are_caught():
-    # 두 달을 따로 조회해 합칠 때 source_ref를 다시 매기지 않으면 7월 값이 6월 근거를 가리킨다(이주영 검토 M1)
+    # 두 달을 따로 조회해 합칠 때 source_ref를 다시 매기지 않으면 7월 값이 6월 근거를 가리킨다(AI-B 검토 M1)
     june = {**FIGURE, "period_start": "2025-06-01", "period_end": "2025-06-30", "source_ref": 0}
     july = {**FIGURE, "value": 120, "period_start": "2025-07-01", "period_end": "2025-07-31", "source_ref": 0}
     evidence = [

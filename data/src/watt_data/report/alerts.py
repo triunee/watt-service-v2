@@ -6,7 +6,7 @@ DB에서 읽는 일은 호출 쪽(be·`watt_data.db.repository`)이 하고, 여�
 
 - 대상: 보고서 설비의 알림 중 기간과 겹치는 날이 하루라도 있는 것.
 - start·end·days_total: 종료일 이하 날짜만으로 다시 센다. days_in_period: 기간 안 날짜 수.
-- SOURCE_MISMATCH(일별 실적 API 대조)는 외부 데이터라 받지 않는다(어채은 결정 11/01, 계약 alert_item).
+- SOURCE_MISMATCH(일별 실적 API 대조)는 외부 데이터라 받지 않는다(Data 결정 11/01, 계약 alert_item).
 """
 
 from __future__ import annotations
