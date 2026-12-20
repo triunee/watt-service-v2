@@ -10,7 +10,7 @@ export function TurnNote({ text }) {
   return (
     <p className="qa-turnnote">
       <CornerDownRight size={15} aria-hidden="true" />
-      <span><b>이렇게 이해했어요</b> {text}</span>
+      <span><b>해석</b> {text}</span>
     </p>
   );
 }

@@ -79,7 +79,7 @@ const FollowUp = forwardRef(function FollowUp({ first = false, facilities, cond,
           <div className="m-follow__sheet">{condBlock}</div>
         </BottomSheet>
       )}
-      <p className="qa-follow__note">질문 답 기준: 전체 제공 데이터 · ~{dataUntil} · 앞 대화에서 이어받은 조건은 답 위 "이렇게 이해했어요" 줄에 보여요. "그날"처럼 답의 특정 날짜를 가리키는 말은 아직 이어받지 못하니 날짜를 적거나 기간 후보를 골라 주세요.</p>
+      <p className="qa-follow__note">질문 답 기준: 전체 제공 데이터 · ~{dataUntil} · 앞 대화에서 이어받은 조건은 답 위 "해석" 줄에 보여요. "그날"처럼 답의 특정 날짜를 가리키는 말은 아직 이어받지 못하니 날짜를 적거나 기간 후보를 골라 주세요.</p>
     </section>
   );
 });
