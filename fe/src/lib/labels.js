@@ -125,7 +125,9 @@ export const ERROR_TEXT = {
   timeout: "시간 초과(timeout)",
   llm_unavailable: "모델 연결 실패(llm_unavailable)",
   other_error: "그 밖의 오류(other_error)",
+  http_error: "그 밖의 오류(http_error)",
 };
 
 // 답을 만들지 못한 카드의 짧은 이름. waitMessage = 질문이 몰려 429 로 돌아온 경우
-export const failedLabel = (card) => (card.waitMessage ? "잠시 대기" : "시스템 오류");
+// notice = 대화 API 안내(대화 없음·턴 상한·대화 기능 꺼짐)
+export const failedLabel = (card) => (card.waitMessage ? "잠시 대기" : card.notice ? "대화 안내" : "시스템 오류");

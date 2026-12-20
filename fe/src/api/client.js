@@ -54,7 +54,10 @@ export async function request(method, path, { body, signal, query } = {}) {
   if (response.status === 204) return null;
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const detail = data.detail ?? {};
+    const detail = { ...(data.detail ?? {}) };
+    // 429 의 기다릴 초: 본문 retry_after_s 가 없으면 Retry-After 헤더(초)에서 채운다
+    const retryAfter = Number(response.headers.get("Retry-After"));
+    if (detail.retry_after_s == null && Number.isFinite(retryAfter) && retryAfter > 0) detail.retry_after_s = retryAfter;
     if (response.status === 401 && !path.startsWith("/auth/")) notifyUnauthorized();
     throw new ApiError(response.status, detail.error_code ?? "http_error", detail.message ?? response.statusText, detail);
   }
