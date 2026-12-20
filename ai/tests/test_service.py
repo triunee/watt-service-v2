@@ -120,6 +120,7 @@ def test_answer_run_returns_log_materials_without_llm(frames):
         "connection",
     )
     assert run.llm_latency_ms is None  # LLM을 부르지 않았다
+    assert [c.tool for c in run.final_calls] == ["get_generation"]  # 예비 경로가 실행한 호출
 
 
 def test_answer_run_counts_a_failed_llm_call_as_llm_time(frames):

@@ -92,6 +92,7 @@ def test_llm_unavailable_goes_straight_to_rules(frames, reason):
     assert llm.calls == 1 and rules.asked == 1
     assert result.attempts[-1].plan.source == "rules" and result.answer["meta"]["model"] == "none"
     assert result.trace.to_dict()["plan_source"] == "rules"
+    assert result.final_calls == (gen(),)
 
 
 def test_empty_llm_plan_goes_to_rules(frames):
