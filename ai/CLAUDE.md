@@ -21,7 +21,7 @@
 | `src/watt_ai/core/answers.py` | O | 계산 결과 → 06 스키마 답. 스키마·수치 추적·caveat 적용 검증 |
 | `src/watt_ai/agent/config.py` | X | 환경변수(`LLM_*`)를 읽는 유일한 곳. 시연 앱과 평가 도구도 이 설정을 쓴다 |
 | `src/watt_ai/ext/` | X | 확장(미세조정 데이터 `finetune`). core에서 import 금지 |
-| `src/watt_ai/eval/` | X | 공개 20건 일괄 실행·누출 검사. core에서 import 금지 |
+| `src/watt_ai/eval/` | X | 공개 20건 일괄 실행·변형 240건·멀티턴 채점(`multiturn_accuracy`)·재생 비교·누출 검사. core에서 import 금지 |
 | `serving/embed/` | X | 임베딩 서버(KURE-v1, compose `work` profile). 문서 RAG를 하지 않아 지금 쓰는 기능이 없다 |
 
 ## agent 모듈 구조
@@ -55,6 +55,7 @@ watt_ai/agent/
 ├─ block_reason.py    답을 내지 못한 사유(코드·문장, stderr·로그 공용). 예외 원문은 넣지 않는다
 ├─ runlog.py          logs/ JSONL(문항당 1줄, `<output>/logs/run.jsonl`). `cli`에서만 부른다
 ├─ dialogue/          바깥 그래프(멀티턴): understand → answer_turn → remember / clarify. 해석은 `core.dialogue`, 답은 안쪽 그래프(`answer_run`)를 함수로 한 번 부른다. 입구 `respond`(저장한 대화 상태 + 문장 → 새 상태 + 응답, 저장은 하지 않음)
+│                     `graph.py`·`routes.py`·`state.py`·`nodes/`(노드 하나 = 파일 하나)·`service.py`(입구). 저장은 be(`lg` 체크포인터)가 한다. 결정은 `docs/decisions/DEC-20261220-02`
 └─ config.py          환경변수
 ```
 
@@ -114,6 +115,7 @@ watt_ai/core/
 - **도구 선언과 계획 프롬프트 `plan_v2`는 고정이다.** 바꾸면 학습 데이터와 평가셋을 다시 만들어야 한다.
 - "질문 1개 → 06 답 1개" 일괄 실행 입구(`run_batch.py`)를 유지한다. `run_public`·`make score`가 쓴다.
 - 커널이나 흐름 제어를 바꾸면 `uv run python -m watt_ai.eval.run_public --report out/public.json`으로 공개 20건을 돌려 분포를 PR에 적는다. 문항별 로그는 리포트 옆 `out/public.run.jsonl`에 모인다.
+- 대화(`core.dialogue`·`agent.dialogue`)를 바꾸면 멀티턴 개발용 세트로 잰다: `python -m watt_ai.eval.multiturn_accuracy run --data out/multiturn_dev_v2 --agent dialogue --label … --out …`. 유형별 점수와 원인 분류만 보고, 틀린 문장 원문을 보고 이어 묻기 어휘를 더하지 않는다. 봉인 세트 `multiturn_final_v2`는 최종 보고 때 한 번만 돌린다.
 - 답이 바뀌면 안 되는 구조 변경은 재생 비교로 확인한다: 바꾸기 전과 후에 `python -m watt_ai.eval.replay run --plans <저장한 계획…> --out …`을 돌리고 `compare`로 맞춘다. 모델을 부르지 않아 1분 안에 끝난다. 재생이 지나지 않는 갈래는 `eval/replay/recorded.py`에 적혀 있다.
 - 공개 질문 원문·정답을 테스트 기대값으로 쓰지 않는다. 테스트는 합성 질의(패러프레이즈)와 독립 계산으로 만든다. `eval/leakage.py`가 검사한다.
 
