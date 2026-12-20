@@ -55,6 +55,30 @@ def test_resolve_keeps_order_of_appearance_and_prefers_longer_alias(table):
     assert resolve_facilities("설비 언급 없음", table) == ()
 
 
+# 한 설비 이름이 다른 설비 이름을 품는 경우("다가나" ⊃ "가나"). 앞말은 각 설비 이름에서 온다
+PREFIX_ROWS = (
+    {"설비ID": "CC-PV01", "사업현황_사업명": "가나 #1 태양광", "발전설비명_원본": "가나화력태양광#1"},
+    {"설비ID": "DD-PV01", "사업현황_사업명": "다가나 태양광", "발전설비명_원본": "다가나화력태양광"},
+    {"설비ID": "DD-PV02", "사업현황_사업명": "다가나 #2 태양광", "발전설비명_원본": "다가나화력 태양광 #2 발전소"},
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("다가나화력 2호기 발전량", ("DD-PV02",)),  # 원래 이름의 앞말
+        ("다가나 태양광 #2 이용률", ("DD-PV02",)),  # 번호 없는 설비 이름 안에 묻히지 않는다
+        ("다가나 #2", ("DD-PV02",)),
+        ("가나화력 태양광 1호기", ("CC-PV01",)),
+        ("가나 1호기와 다가나 2호기", ("CC-PV01", "DD-PV02")),
+        ("가나 2호기", ()),  # 다른 설비의 번호를 빌려 오지 않는다
+        ("다가나 #1", ("DD-PV01",)),  # "가나1"은 "다가나"와 일부만 겹친다: 앞에서 시작한 쪽
+    ],
+)
+def test_unit_aliases_take_prefix_from_own_name(text, expected):
+    assert resolve_facilities(text, build_aliases(PREFIX_ROWS)) == expected
+
+
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
