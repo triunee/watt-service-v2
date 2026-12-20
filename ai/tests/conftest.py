@@ -23,6 +23,7 @@ _load_helper("multiturn_fakes")
 _load_helper("assembly_fakes")
 _load_helper("graph_fakes")
 _load_helper("detail_fakes")
+_load_helper("dialogue_fakes")
 
 
 @pytest.fixture

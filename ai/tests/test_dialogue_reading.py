@@ -1,0 +1,113 @@
+"""턴 해석(`core.dialogue.reading`): 판정 순서(원문 그대로 → 주제 전환 → 되묻기 → 물려받기·후보 모두). 합성 설비마스터, 직접 지은 문장."""
+
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+from dialogue_fakes import NAMES, TABLE, gen, smp
+
+from watt_ai.core.dialogue import (
+    ALL_CANDIDATES,
+    CLARIFY,
+    INHERIT,
+    PASS_THROUGH,
+    STANDALONE,
+    Slots,
+    read_turn,
+    slots_of,
+)
+from watt_data.query.selection import Period
+
+MAY = Period(date(2024, 5, 1), date(2024, 5, 31))
+APR = Period(date(2024, 4, 1), date(2024, 4, 30))
+ONE = slots_of([gen("2024-05-01", "2024-05-31", "GA-PV01", aggregation="sum")])
+TWO = slots_of([gen("2024-05-01", "2024-05-31", "GA-PV01", "DA-PV03")])
+MARKET = slots_of([smp("2024-05-01", "2024-05-31")])
+
+
+def turn(text, state=ONE, pending=None):
+    return read_turn(text, state, TABLE, NAMES, pending)
+
+
+def test_change_facility_keeps_period_and_metric():
+    r = turn("#2 쪽은요")
+    assert (r.kind, r.inherited) == (INHERIT, ("period", "metric"))
+    assert r.slots == Slots(("GA-PV02",), (MAY,), ("발전량",), ("sum",))
+    assert r.question == "가나 #2 태양광 2024년 5월 발전량 합계 알려 주세요"
+    assert r.interpretation == "가나 #2 태양광 · 2024년 5월 · 발전량 합계 기준으로 이해했습니다."
+
+
+def test_change_period_month_without_year_takes_previous_year():
+    r = turn("7월이면")
+    assert r.kind == INHERIT and r.slots.periods == (Period(date(2024, 7, 1), date(2024, 7, 31)),)
+
+
+def test_change_metric_drops_the_old_shape():
+    r = turn("가동률은요")
+    assert r.slots.metrics == ("이용률",) and r.slots.shape == () and r.inherited == ("facility", "period")
+
+
+def test_compare_with_previous_month_asks_both_periods():
+    r = turn("지난달과 비교해 줘")
+    assert r.slots.periods == (APR, MAY) and "비교" in r.question
+
+
+def test_compare_with_another_facility_keeps_both():
+    r = turn("다라 #3이랑 비교하면")
+    assert r.slots.facility_ids == ("GA-PV01", "DA-PV03") and r.slots.periods == (MAY,)
+
+
+def test_two_changed_slots_inherit_only_the_third():
+    r = turn("#2 쪽 6월은요")
+    assert r.slots.facility_ids == ("GA-PV02",) and r.inherited == ("metric",)
+
+
+def test_inherited_two_facilities_are_all_answered():
+    r = turn("7월은요", TWO)
+    assert r.kind == ALL_CANDIDATES and r.slots.facility_ids == ("GA-PV01", "DA-PV03")
+
+
+def test_new_full_question_is_a_topic_change():
+    text = "2025년 3월 SMP 평균 알려줘"
+    assert turn(text) == read_turn(text, ONE, TABLE, NAMES) and turn(text).kind == STANDALONE
+    assert turn(text).question == text
+
+
+@pytest.mark.parametrize("text", ["REC 가격은요", "음 그렇군요"])
+def test_out_of_scope_or_unread_goes_through_unchanged(text):
+    r = turn(text)
+    assert (r.kind, r.question, r.slots) == (PASS_THROUGH, text, None)
+
+
+def test_no_previous_state_goes_through():
+    assert turn("#2 쪽은요", state=None).kind == PASS_THROUGH
+
+
+def test_reference_without_facility_in_market_topic_asks_back():
+    r = turn("거기 발전량은요", MARKET)
+    assert r.kind == CLARIFY and r.question == "" and r.asks_back
+    assert r.slots == Slots((), (MAY,), ("발전량",), ())
+    labels = [o.label for o in r.options]
+    assert labels[0] == "전체 설비" and "가나발전본부" in labels and "가나호수태양광" in labels
+
+
+def test_metric_without_reference_in_market_topic_uses_all_facilities():
+    r = turn("발전량은요", MARKET)
+    assert r.kind == INHERIT and r.slots.facility_ids == () and r.question.startswith("전체 설비 ")
+
+
+def test_unresolved_unit_asks_back():
+    assert turn("7호기는요").kind == CLARIFY
+
+
+def test_choice_after_asking_back_fills_the_pending_slots():
+    pending = turn("거기 발전량은요", MARKET).slots
+    r = turn("가나 #1 태양광", MARKET, pending)
+    assert r.kind == INHERIT and r.slots == Slots(("GA-PV01",), (MAY,), ("발전량",), ())
+    assert turn("전체 설비", MARKET, pending).slots.facility_ids == ()
+
+
+def test_weather_follow_up_keeps_facility_in_state_but_not_in_question():
+    r = turn("그날 일사량은요")
+    assert r.slots.facility_ids == ("GA-PV01",) and r.question == "2024년 5월 일사량 알려 주세요"

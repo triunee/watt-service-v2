@@ -1,0 +1,86 @@
+"""칸 → 문장(순수 함수): 계획 모델에 넘길 단일 턴 질문과, 사용자에게 보일 해석 표시.
+
+두 문장 모두 코드가 칸에서 만든다. LLM이 쓰지 않는다(모호한 지시어 처리, 2026-12-18 결정).
+고쳐 쓴 질문은 단일 턴 힌트(`hints`·`metric_cover`)로 다시 읽어 같은 칸이 나와야 한다(테스트의 왕복 검사).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Sequence
+from datetime import date
+
+from watt_data.query.selection import Period
+
+from .periods import month_end
+from .slots import Slots
+from .vocab import SHAPE_WORDS
+
+ALL_FACILITIES = "전체 설비"
+_UNREGISTERED = "미등재"
+
+
+def display_names(rows: Iterable[Mapping[str, str | None]]) -> dict[str, str]:
+    """설비마스터 행 → 설비 ID별 사람이 읽는 이름(사업명, 사업현황에 없으면 원본 설비명)."""
+    names: dict[str, str] = {}
+    for row in rows:
+        facility_id = (row.get("설비ID") or "").strip()
+        if not facility_id:
+            continue
+        project = (row.get("사업현황_사업명") or "").strip()
+        original = (row.get("발전설비명_원본") or "").strip()
+        names[facility_id] = project if project and _UNREGISTERED not in project else original or facility_id
+    return names
+
+
+def question(slots: Slots, names: Mapping[str, str]) -> str:
+    """혼자서도 뜻이 통하는 단일 턴 질문. 예: `보령 #2 태양광 2024년 5월 발전량 합계 알려 주세요`.
+    기간이 둘 이상이면 `비교`를 붙인다(두 기간의 증감은 커널 `derived`가 계산한다). 조사는 받침에 따라 달라져서 붙이지 않는다."""
+    parts = [_facility_text(slots, names), _periods_text(slots.periods), _what(slots)]
+    if len(slots.periods) > 1:
+        parts.append("비교")
+    return " ".join(p for p in parts if p) + " 알려 주세요"
+
+
+def interpretation(slots: Slots, names: Mapping[str, str]) -> str:
+    """해석 표시. 예: `보령 #2 태양광 · 2024년 5월 · 발전량 합계 기준으로 이해했습니다.`"""
+    parts = [_facility_text(slots, names), _periods_text(slots.periods), _what(slots)]
+    return " · ".join(p for p in parts if p) + " 기준으로 이해했습니다."
+
+
+def facility_label(facility_id: str, names: Mapping[str, str]) -> str:
+    return names.get(facility_id, facility_id)
+
+
+def _facility_text(slots: Slots, names: Mapping[str, str]) -> str:
+    if not slots.facility_topic:
+        return ""
+    if not slots.facility_ids:
+        return ALL_FACILITIES
+    return ", ".join(facility_label(f, names) for f in slots.facility_ids)
+
+
+def _what(slots: Slots) -> str:
+    shape = [SHAPE_WORDS[s] for s in slots.shape if s in SHAPE_WORDS]
+    return " ".join([", ".join(slots.metrics), *shape]).strip()
+
+
+def _periods_text(periods: Sequence[Period]) -> str:
+    return ", ".join(period_text(p) for p in periods)
+
+
+def period_text(period: Period) -> str:
+    """기간 한 개를 단일 턴 힌트(`parse_period`)가 다시 읽는 말로."""
+    start, end = period.start, period.end
+    if start == end:
+        return _day(start)
+    if start.day == 1 and month_end(end) == end:
+        if (start.month, end.month) == (1, 12) and start.year == end.year:
+            return f"{start.year}년"
+        if (start.year, start.month) == (end.year, end.month):
+            return f"{start.year}년 {start.month}월"
+        return f"{start.year}년 {start.month}월부터 {end.year}년 {end.month}월까지"
+    return f"{_day(start)}부터 {_day(end)}까지"
+
+
+def _day(day: date) -> str:
+    return f"{day.year}년 {day.month}월 {day.day}일"
