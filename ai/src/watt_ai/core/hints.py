@@ -32,6 +32,7 @@ __all__ = [
 _SEPARATORS = re.compile(r"[\s\-_#·ㆍ,./()\[\]{}]+")
 _UNIT_NUMBER = re.compile(r"#?\s*(\d+)")
 GROUP_SUFFIX = "발전본부"  # 00 마스터 `발전본부` 값의 끝말. 떼면 줄임 이름(본부 나열 표현 인식용)
+_SOLAR = "태양광"  # 설비 이름의 설비 종류 말. 별칭에서는 빼도 같은 설비다
 _UNREGISTERED = "미등재"  # 00 마스터 `사업현황_사업명`에서 사업현황에 없는 설비 표시
 # 뒤는 어절 끝이나 조사만 받는다("6기가와트시"·"3기간"은 설비 수가 아니다)
 _COUNT = r"(\d+)\s*기(?:의|는|은|이|을|를|와|과|도|로|만|에|중|에서|에는|에도|로는|까지|부터)?(?![가-힣])"
@@ -108,19 +109,29 @@ def build_aliases(rows: Iterable[Mapping[str, str | None]]) -> FacilityAliases:
             facility_id,
             row.get("발전설비명_원본") or "",
             row.get("사업현황_사업명") or "",
-            display.replace("태양광", ""),
+            display.replace(_SOLAR, ""),
         }
         for candidate in candidates:
             key = compact(candidate)
             if key:
                 aliases[key] = facility_id
-        # "보령 #3"·"3호기"처럼 사람이 쓰는 형태
-        match = _UNIT_NUMBER.search(display)
-        if match:
-            number = match.group(1)
-            for candidate in (f"보령{number}", f"보령{number}호기", f"보령#{number}"):
-                aliases[compact(candidate)] = facility_id
+        for candidate in _unit_aliases(display, row.get("발전설비명_원본") or ""):
+            aliases[candidate] = facility_id
     return FacilityAliases(aliases, names, {k: tuple(v) for k, v in groups.items()}, frozenset(registered))
+
+
+def _unit_aliases(display: str, original: str) -> set[str]:
+    """ "신보령 2호기"·"보령화력 태양광 #1"처럼 사람이 쓰는 호기 표기. 앞말은 그 설비 이름의 번호 앞부분에서 가져온다
+    (다른 설비 이름의 앞말을 붙이지 않는다). 원래 이름은 번호가 표시 이름과 같을 때만 쓴다."""
+    match = _UNIT_NUMBER.search(display)
+    if not match:
+        return set()
+    number = match.group(1)
+    stems = {compact(display[: match.start()]).replace(_SOLAR, "")}
+    other = _UNIT_NUMBER.search(original)
+    if other and other.group(1) == number:
+        stems.add(compact(original[: other.start()]).replace(_SOLAR, ""))
+    return {f"{stem}{solar}{number}{unit}" for stem in stems if stem for solar in ("", _SOLAR) for unit in ("", "호기")}
 
 
 def resolve_scope(question: str, table: FacilityAliases) -> FacilityScope:
@@ -243,6 +254,7 @@ def _aliases_in(normalized: str, table: FacilityAliases) -> tuple[str, ...]:
     """정규화한 문장에 나온 설비 ID를 처음 나온 순서로 낸다.
 
     다른 설비의 더 긴 별칭 안에만 나온 별칭은 세지 않는다("신보령2" 안의 "신보령"은 다른 설비가 아니다).
+    다른 설비의 별칭과 일부만 겹치면 앞에서 시작한 쪽을 남긴다("신보령#1"의 "보령1"은 "신보령"과 겹친다).
     숫자로 끝나는 별칭은 뒤에 숫자가 이어지면 맞지 않는다(공백을 지운 "신보령2024년"의 "신보령2"는 호기가 아니다).
     """
     spans = [
@@ -255,8 +267,12 @@ def _aliases_in(normalized: str, table: FacilityAliases) -> tuple[str, ...]:
     def nested(start: int, end: int, facility_id: str) -> bool:
         return any(a <= start and end <= b and b - a > end - start and other != facility_id for a, b, other in spans)
 
+    def overlapped(start: int, end: int, facility_id: str) -> bool:
+        return any(a < start < b < end and other != facility_id for a, b, other in spans)
+
+    kept = (s for s in spans if not nested(*s) and not overlapped(*s))
     found: list[str] = []
-    for _start, _end, facility_id in sorted((s for s in spans if not nested(*s)), key=lambda s: (s[0], s[0] - s[1])):
+    for _start, _end, facility_id in sorted(kept, key=lambda s: (s[0], s[0] - s[1])):
         if facility_id not in found:
             found.append(facility_id)
     return tuple(found)
