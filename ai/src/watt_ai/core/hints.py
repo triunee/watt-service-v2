@@ -38,6 +38,8 @@ _COUNT = r"(\d+)\s*기(?:의|는|은|이|을|를|와|과|도|로|만|에|중|에
 # 묶음 안의 일부를 물을 수 있는 말. 있으면 일부 설비만 계산해도 맞는 답일 수 있어 차단하지 않는다
 _MAY_NARROW = re.compile(r"\d+\s*기\S*\s*(?:중|가운데|외)|\d+\s*기(?:중|외)|제외|빼고|뺀|말고|이외|나머지")
 _UNIT_MENTION = re.compile(r"#\s*(\d+)")
+# 숫자 사이의 구분 기호: 별칭 찾기용 정규화에서 지우지 않고 경계 표시(`|`)로 남긴다("#2 6월"이 "26월"이 되지 않게)
+_DIGIT_GAP = re.compile(r"(\d)[\s\-_#·ㆍ,./()\[\]{}]+(?=\d)")
 _EXCLUDED = re.compile(r"\d+\s*기\S*\s*(?:제외|빼고|말고|이외|외에)")
 _ANY_COUNT = re.compile(rf"(?<![\d가-힣#]){_COUNT}")
 _AFTER_GROUP = rf"\s*(?:화력)?\s*(?:태양광)?\s*{_COUNT}"
@@ -46,6 +48,11 @@ _AFTER_GROUP = rf"\s*(?:화력)?\s*(?:태양광)?\s*{_COUNT}"
 def compact(value: str) -> str:
     """비교용 정규화: NFKC·대소문자 무시·공백과 구분 기호 제거."""
     return _SEPARATORS.sub("", unicodedata.normalize("NFKC", value).casefold())
+
+
+def _alias_text(value: str) -> str:
+    """질문 본문의 별칭 찾기용 정규화: `compact`와 같되 숫자 사이 구분 기호는 경계(`|`)로 남긴다."""
+    return compact(_DIGIT_GAP.sub(r"\1|", unicodedata.normalize("NFKC", value)))
 
 
 @dataclass(frozen=True)
@@ -127,7 +134,7 @@ def resolve_scope(question: str, table: FacilityAliases) -> FacilityScope:
     if everything is not None:
         whole = bool(counted) and not _MAY_NARROW.search(unicodedata.normalize("NFKC", question))
         return FacilityScope(counted, everything=not counted, counted=bool(counted), whole=whole)
-    text = compact(rest)
+    text = _alias_text(rest)
     groups, text = _groups_in(text, table)
     units = {int(n) for n in _UNIT_MENTION.findall(rest)}
     picked = tuple(f for f in counted if _unit_of(f, table) in units)
@@ -160,7 +167,7 @@ def _unit_of(facility_id: str, table: FacilityAliases) -> int | None:
 def _scope_without_count(question: str, table: FacilityAliases) -> FacilityScope:
     """개수 표현을 지운 문장의 범위. 지운 자리에 본부 줄임 이름이 남지 않게 표현 전체를 뺀다."""
     _, rest = _counted(unicodedata.normalize("NFKC", question), table)
-    text = compact(rest)
+    text = _alias_text(rest)
     groups, text = _groups_in(text, table)
     return FacilityScope(_aliases_in(text, table), groups)
 
@@ -233,16 +240,23 @@ def _all_groups(question: str, table: FacilityAliases) -> str | None:
 
 
 def _aliases_in(normalized: str, table: FacilityAliases) -> tuple[str, ...]:
-    """정규화한 문장에 나온 설비 ID를 처음 나온 순서로 낸다. 같은 위치면 긴 별칭이 먼저다."""
+    """정규화한 문장에 나온 설비 ID를 처음 나온 순서로 낸다.
 
-    def order(alias: str) -> tuple[int, int]:
-        position = normalized.find(alias)
-        return (position if position >= 0 else len(normalized), -len(alias))
+    다른 설비의 더 긴 별칭 안에만 나온 별칭은 세지 않는다("신보령2" 안의 "신보령"은 다른 설비가 아니다).
+    숫자로 끝나는 별칭은 뒤에 숫자가 이어지면 맞지 않는다(공백을 지운 "신보령2024년"의 "신보령2"는 호기가 아니다).
+    """
+    spans = [
+        (match.start(), match.end(), facility_id)
+        for alias, facility_id in table.aliases.items()
+        if alias
+        for match in re.finditer(re.escape(alias) + (r"(?!\d)" if alias[-1].isdigit() else ""), normalized)
+    ]
+
+    def nested(start: int, end: int, facility_id: str) -> bool:
+        return any(a <= start and end <= b and b - a > end - start and other != facility_id for a, b, other in spans)
 
     found: list[str] = []
-    for alias in sorted(table.aliases, key=order):
-        if alias and alias in normalized:
-            facility_id = table.aliases[alias]
-            if facility_id not in found:
-                found.append(facility_id)
+    for _start, _end, facility_id in sorted((s for s in spans if not nested(*s)), key=lambda s: (s[0], s[0] - s[1])):
+        if facility_id not in found:
+            found.append(facility_id)
     return tuple(found)

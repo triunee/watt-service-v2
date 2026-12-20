@@ -188,3 +188,32 @@ def test_group_name_inside_a_longer_group_name_is_not_read_as_that_group():
     table = build_aliases(rows)
     assert resolve_scope("새다람발전본부 합계", table).groups == ("새다람발전본부",)
     assert resolve_scope("다람발전본부 합계", table).groups == ("다람발전본부",)
+
+
+# 이름 앞부분이 같은 두 설비: "나래 태양광"(호기 없음)과 "나래 #2 태양광"
+NESTED = build_aliases(
+    (
+        *ROWS,
+        {
+            "설비ID": "XB-PV02",
+            "사업현황_사업명": "나래 #2 태양광",
+            "발전설비명_원본": "나래태양광#2",
+            "발전본부": "나래발전본부",
+        },
+    )
+)
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("나래 #2 2024년 6월 발전량", ("XB-PV02",)),  # "나래2" 안의 "나래"는 다른 설비가 아니다
+        ("나래 #2 6월 발전량", ("XB-PV02",)),  # 구분 기호를 지워도 "#2 6월"이 "26월"이 되지 않는다
+        ("나래 태양광과 나래 #2 비교", ("XB-PV01", "XB-PV02")),
+        ("나래 2024년 5월 발전량", ("XB-PV01",)),  # 연도의 "2"가 호기 번호로 붙지 않는다
+        ("가람 #1 2024년 발전량", ("XA-PV01",)),
+    ],
+)
+def test_alias_inside_a_longer_alias_or_number_is_not_another_facility(question, expected):
+    assert resolve_scope(question, NESTED).named == expected
+    assert resolve_facilities(question, NESTED) == expected
