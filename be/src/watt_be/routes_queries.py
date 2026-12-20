@@ -16,10 +16,12 @@ from . import queries, ref_context
 from .api_common import (
     AnswerScope,
     ErrorBody,
+    admitted,
     get_agent,
     get_catalog,
     get_current_user,
     get_documents,
+    get_policy,
     get_settings,
     get_store,
     http_error,
@@ -32,6 +34,7 @@ from .history import HistoryStore, QaRecord, StoredRecord, scopes_of
 from .ports import AgentFailure, AgentPort, run_log_of
 from .queries import QueryInputError, QueryRequest, QueryScope
 from .ref_context import RefContext
+from .runtime_policy import RuntimePolicy
 from .settings import Settings
 from .users import User
 
@@ -135,8 +138,9 @@ def _save(store: HistoryStore, record: QaRecord) -> None:
 @router.post(
     "",
     response_model=QueryResult,
-    responses={code: {"model": ErrorBody} for code in (401, 422, 503)},
+    responses={code: {"model": ErrorBody} for code in (401, 422, 429, 503)},
     summary="질문 1건(동기). 답·차단·실패 모두 200 과 state 로 돌려주고 이력에 남긴다",
+    description="429 rate_limited: 사용자당 분당 한도(Retry-After). 429 busy: 동시 질문 수가 참(이력에 남기지 않음)",
 )
 def ask_query(
     body: QueryRequest,
@@ -145,6 +149,7 @@ def ask_query(
     store: Annotated[HistoryStore | None, Depends(get_store)],
     docs: Annotated[DocumentStore | None, Depends(get_documents)],
     catalog: Annotated[DataCatalog | None, Depends(get_catalog)],
+    policy: Annotated[RuntimePolicy, Depends(get_policy)],
     user: Annotated[User, Depends(get_current_user)],
 ) -> dict[str, Any]:
     try:
@@ -170,12 +175,13 @@ def ask_query(
         "ref_docs": queries.refs_json(body),
         "run_log": {"agent_question": question},  # ai 에 넘긴 문장 그대로(조건·참고 줄 포함). L3 env 에 보인다
     }
-    started = time.perf_counter()
-    try:
-        answer = queries.user_answer(agent.ask(query_id, question), body.question)
-        outcome: dict[str, Any] = {"answer": answer}
-    except AgentFailure as exc:
-        outcome = {"error_code": exc.code, "error_message": exc.message}
+    with admitted(policy, user):
+        started = time.perf_counter()
+        try:
+            answer = queries.user_answer(agent.ask(query_id, question), body.question)
+            outcome: dict[str, Any] = {"answer": answer}
+        except AgentFailure as exc:
+            outcome = {"error_code": exc.code, "error_message": exc.message}
     elapsed = int((time.perf_counter() - started) * 1000)
     base["run_log"] |= run_log_of(agent) or {}  # 확장 계획기의 시도별 기록(계획기·시도·시간·대체 이유). L3 에 보인다
     _save(store, QaRecord(**base, elapsed_ms=elapsed, **outcome))

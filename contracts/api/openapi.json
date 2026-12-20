@@ -4646,6 +4646,16 @@
             },
             "description": "Validation Error"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
           "500": {
             "content": {
               "application/json": {
@@ -4984,6 +4994,7 @@
     },
     "/api/conversations/{conversation_id}/turns": {
       "post": {
+        "description": "409 conversation_full: 대화당 최대 턴을 다 씀(새 대화). 409 turn_in_progress: 같은 대화의 앞 턴을 처리 중. 429 rate_limited: 사용자당 분당 한도(Retry-After). 429 busy: 동시 질문 수가 참",
         "operationId": "ask_turn_api_conversations__conversation_id__turns_post",
         "parameters": [
           {
@@ -5037,6 +5048,16 @@
             },
             "description": "Not Found"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -5046,6 +5067,16 @@
               }
             },
             "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Too Many Requests"
           },
           "503": {
             "content": {
@@ -6582,6 +6613,7 @@
         ]
       },
       "post": {
+        "description": "429 rate_limited: 사용자당 분당 한도(Retry-After). 429 busy: 동시 질문 수가 참(이력에 남기지 않음)",
         "operationId": "ask_query_api_queries_post",
         "requestBody": {
           "content": {
@@ -6623,6 +6655,16 @@
               }
             },
             "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Too Many Requests"
           },
           "503": {
             "content": {

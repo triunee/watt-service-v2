@@ -19,10 +19,20 @@ from pydantic import BaseModel, Field
 from watt_contracts import SCHEMA_VERSION
 
 from . import queries
-from .api_common import ErrorBody, get_agent, get_current_user, get_settings, http_error
+from .api_common import (
+    ErrorBody,
+    admitted,
+    check_turns,
+    get_agent,
+    get_current_user,
+    get_policy,
+    get_settings,
+    http_error,
+)
 from .conversations import Conversation, ConversationNotFound, ConversationStore, StoredTurn, turn_mark
 from .history import QaRecord
 from .ports import AgentFailure, AgentPort, TurnReply
+from .runtime_policy import RuntimePolicy
 from .settings import Settings
 from .users import User
 
@@ -141,8 +151,12 @@ def create_conversation(
 @router.post(
     "/{conversation_id}/turns",
     response_model=TurnResult,
-    responses={code: {"model": ErrorBody} for code in (401, 404, 422, 503)},
+    responses={code: {"model": ErrorBody} for code in (401, 404, 409, 422, 429, 503)},
     summary="대화 한 턴(동기). 답·되묻기·실패 모두 200 으로 돌려주고 이력에 남긴다",
+    description=(
+        "409 conversation_full: 대화당 최대 턴을 다 씀(새 대화). 409 turn_in_progress: 같은 대화의 앞 턴을 처리 중. "
+        "429 rate_limited: 사용자당 분당 한도(Retry-After). 429 busy: 동시 질문 수가 참"
+    ),
 )
 def ask_turn(
     conversation_id: str,
@@ -150,28 +164,43 @@ def ask_turn(
     agent: Annotated[AgentPort, Depends(get_agent)],
     settings: Annotated[Settings, Depends(get_settings)],
     store: Annotated[ConversationStore | None, Depends(get_conversations)],
+    policy: Annotated[RuntimePolicy, Depends(get_policy)],
     user: Annotated[User, Depends(get_current_user)],
 ) -> dict[str, Any]:
     store = _require(store)
     conversation = _owned(store, conversation_id, user)
+    check_turns(policy, conversation.turn_count)
+    # 같은 대화의 턴은 하나씩: 상태 저장(lg)과 이력 저장(턴 번호)이 끝날 때까지 자리를 쥔다
+    with admitted(policy, user, conversation.id):
+        return _run_turn(agent, settings, store, conversation, body.question, user)
+
+
+def _run_turn(
+    agent: AgentPort,
+    settings: Settings,
+    store: ConversationStore,
+    conversation: Conversation,
+    question: str,
+    user: User,
+) -> dict[str, Any]:
     query_id = str(uuid.uuid4())
     started = time.perf_counter()
     try:
-        reply = agent.ask_turn(conversation.id, body.question, query_id)
+        reply = agent.ask_turn(conversation.id, question, query_id)
     except Exception as exc:  # 상태 저장소(lg)·ai 예외. 이번 턴은 이력에 남기지 못한다
         log.exception("대화 턴 실패 conversation_id=%s", conversation.id)
         raise http_error(503, "conversation_unavailable", "대화 처리 실패") from exc
     elapsed = int((time.perf_counter() - started) * 1000)
     record = QaRecord(
         query_id=query_id,
-        question=body.question,
+        question=question,
         user=user,
         auth_method=settings.auth.mode,
         answer_schema=SCHEMA_VERSION,
         elapsed_ms=elapsed,
         ext_llm_model=settings.llm.model,
         turn=turn_mark(conversation.id, reply.kind, reply.interpretation),
-        **_outcome(reply, body.question),
+        **_outcome(reply, question),
     )
     try:
         stored = store.add_turn(record, user.id)

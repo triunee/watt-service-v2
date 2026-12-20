@@ -58,6 +58,10 @@ services:
       WATT_SESSION_HOURS: ${WATT_SESSION_HOURS:-8}
       WATT_COOKIE_SECURE: ${WATT_COOKIE_SECURE:-false}
       WATT_DEV_USER: ${WATT_DEV_USER:-}
+      # 질문 정책(be/src/watt_be/runtime_policy.py): 동시 질문 수 · 사용자당 분당 질문 · 대화당 최대 턴. 0 = 끔
+      WATT_MAX_CONCURRENT_QUERIES: ${WATT_MAX_CONCURRENT_QUERIES:-2}
+      WATT_USER_QUERIES_PER_MIN: ${WATT_USER_QUERIES_PER_MIN:-10}
+      WATT_MAX_CONVERSATION_TURNS: ${WATT_MAX_CONVERSATION_TURNS:-20}
       # 사용자·질의 이력·문서(app.users·app.qa_history·app.documents, make db-app-schema). 비밀번호가 비면 api 가 이력 저장을 끈다
       WATT_DB_HOST: postgres
       WATT_DB_PORT: "5432"

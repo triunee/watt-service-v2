@@ -39,6 +39,15 @@ class AuthSettings:
 
 
 @dataclass(frozen=True)
+class RuntimeSettings:
+    """질문을 LLM 에 보내는 요청의 정책(runtime_policy.py). 0 이면 그 제한을 끈다(부하 시험의 '제한 전')."""
+
+    max_concurrent: int = 2  # 동시 질문 수. 맥 Ollama 는 한 번에 하나를 처리하므로 처리 1 + 대기 1
+    user_per_minute: int = 10  # 사용자당 분당 질문 수
+    max_turns: int = 20  # 대화당 최대 턴
+
+
+@dataclass(frozen=True)
 class Settings:
     cors_origins: tuple[str, ...]
     agent_mode: str  # "inprocess" (지금) | "http" (서비스 분리 후)
@@ -46,6 +55,7 @@ class Settings:
     llm: LLMSettings  # LLM_*. 답을 만드는 쪽(watt_ai.agent)도 같은 환경변수를 읽는다. 여기서는 기동 검사·연결 점검·이력에 쓴다
     db: DBSettings
     auth: AuthSettings
+    runtime: RuntimeSettings = RuntimeSettings()
     replay_mode: str = (
         "off"  # WATT_REPLAY_MODE. on: 리플레이 시계(replay.v_clock) / off: 비상 경로(일반 모드, 기준일 고정)
     )
@@ -56,6 +66,26 @@ def _llm() -> LLMSettings:
         return llm_settings()
     except ValueError as exc:  # LLM_EXTRA_BODY 형식 오류 등
         raise SettingsError(str(exc)) from exc
+
+
+def _count(env: os._Environ[str], name: str, default: int) -> int:
+    raw = env.get(name, "").strip()
+    try:
+        value = int(raw) if raw else default
+    except ValueError as exc:
+        raise SettingsError(f"{name}는 0 이상의 정수입니다: {raw}") from exc
+    if value < 0:
+        raise SettingsError(f"{name}는 0 이상의 정수입니다: {raw}")
+    return value
+
+
+def _runtime(env: os._Environ[str]) -> RuntimeSettings:
+    base = RuntimeSettings()
+    return RuntimeSettings(
+        max_concurrent=_count(env, "WATT_MAX_CONCURRENT_QUERIES", base.max_concurrent),
+        user_per_minute=_count(env, "WATT_USER_QUERIES_PER_MIN", base.user_per_minute),
+        max_turns=_count(env, "WATT_MAX_CONVERSATION_TURNS", base.max_turns),
+    )
 
 
 def load_settings() -> Settings:
@@ -80,6 +110,7 @@ def load_settings() -> Settings:
             cookie_secure=env.get("WATT_COOKIE_SECURE", "").strip().lower() in ("1", "true", "yes"),
             dev_user=env.get("WATT_DEV_USER", "").strip(),
         ),
+        runtime=_runtime(env),
         replay_mode=env.get("WATT_REPLAY_MODE", "off").strip().lower() or "off",
     )
 

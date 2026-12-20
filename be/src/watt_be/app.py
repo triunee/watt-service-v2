@@ -39,8 +39,10 @@ from . import (
 )
 from .api_common import (  # get_agent·get_current_user 는 테스트가 여기서 가져다 바꿔 끼운다
     ErrorBody,
+    admitted,
     get_agent,
     get_current_user,
+    get_policy,
     get_settings,
     get_store,
     get_user_store,
@@ -59,6 +61,7 @@ from .replay_clock import PgReplayClock
 from .report_alerts import PgReportAlerts
 from .report_store import PgReportStore
 from .reports import ReportService
+from .runtime_policy import MemoryRuntimePolicy, RuntimePolicy
 from .settings import Settings, check_startup, load_settings
 from .users import PgUserStore, User, UserStore
 
@@ -151,6 +154,7 @@ def create_app() -> FastAPI:
     app.state.replay_alarms = PgReplayAlarms(settings.db) if settings.db.enabled else None
     app.state.reports = (ReportService(app.state.report_store, PgReportAlerts(settings.db))
                          if app.state.report_store is not None else None)  # fmt: skip
+    app.state.policy = MemoryRuntimePolicy(settings.runtime)  # 질문 동시 수·사용자 속도·대화 턴(runtime_policy.py)
     app.state.limiter = LoginLimiter()
     app.state.signup_limiter = LoginLimiter(max_failures=10)  # 공개 가입: 접속 주소별 분당 10회
     app.add_middleware(
@@ -189,7 +193,7 @@ def create_app() -> FastAPI:
     @app.post(
         "/api/ask",
         tags=["qa"],
-        responses={code: {"model": ErrorBody} for code in (401, 403, 500, 501, 502, 503)},
+        responses={code: {"model": ErrorBody} for code in (401, 403, 429, 500, 501, 502, 503)},
         summary="질의 1건에 06 스키마 답을 돌려주고 이력에 남긴다",
     )
     def ask(
@@ -198,7 +202,19 @@ def create_app() -> FastAPI:
         agent: Annotated[AgentPort, Depends(get_agent)],
         settings: Annotated[Settings, Depends(get_settings)],
         store: Annotated[HistoryStore | None, Depends(get_store)],
+        policy: Annotated[RuntimePolicy, Depends(get_policy)],
         user: Annotated[User, Depends(get_current_user)],
+    ) -> dict[str, Any]:
+        with admitted(policy, user):
+            return _ask(body, response, agent, settings, store, user)
+
+    def _ask(
+        body: AskRequest,
+        response: Response,
+        agent: AgentPort,
+        settings: Settings,
+        store: HistoryStore | None,
+        user: User,
     ) -> dict[str, Any]:
         query_id = body.query_id or str(uuid.uuid4())
         started = time.perf_counter()

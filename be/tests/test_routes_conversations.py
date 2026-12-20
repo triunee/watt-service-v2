@@ -11,10 +11,13 @@ pytest.importorskip("httpx")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
+from watt_be.api_common import get_policy  # noqa: E402
 from watt_be.app import create_app, get_agent, get_current_user  # noqa: E402
 from watt_be.conversations import Conversation, ConversationNotFound, StoredTurn  # noqa: E402
 from watt_be.ports import AgentFailure, TurnReply  # noqa: E402
 from watt_be.routes_conversations import get_conversations  # noqa: E402
+from watt_be.runtime_policy import MemoryRuntimePolicy  # noqa: E402
+from watt_be.settings import RuntimeSettings  # noqa: E402
 from watt_be.users import User  # noqa: E402
 
 ME = User(7, "syn-me", "합성 사용자", "합성팀")
@@ -93,8 +96,10 @@ class FakeConversations:
         return [self._stored(i, r) for i, r in enumerate(self.records, 1) if r.turn.conversation_id == conversation_id]
 
 
-def client(agent, store, user=ME):
+def client(agent, store, user=ME, policy=None):
     app = create_app()
+    if policy is not None:
+        app.dependency_overrides[get_policy] = lambda: policy
     app.dependency_overrides[get_agent] = lambda: agent
     app.dependency_overrides[get_conversations] = lambda: store
     app.dependency_overrides[get_current_user] = lambda: user
@@ -174,3 +179,51 @@ def test_without_db_is_503_and_empty_question_is_422():
     api = client(FakeAgent(), store)
     conversation_id = api.post("/api/conversations").json()["conversation_id"]
     assert api.post(f"/api/conversations/{conversation_id}/turns", json={"question": ""}).status_code == 422
+
+
+def _policy(**limits):
+    return MemoryRuntimePolicy(RuntimeSettings(**limits))
+
+
+def test_full_conversation_is_409_and_agent_not_called():
+    store, agent = FakeConversations(), FakeAgent(answer_reply())
+    api = client(agent, store, policy=_policy(max_turns=20))
+    conversation_id = api.post("/api/conversations").json()["conversation_id"]
+    store.conversations[conversation_id] = replace(store.conversations[conversation_id], turn_count=20)
+    out = api.post(f"/api/conversations/{conversation_id}/turns", json={"question": "q"})
+    assert out.status_code == 409 and out.json()["detail"]["error_code"] == "conversation_full"
+    assert agent.seen == [] and store.records == []
+
+
+def test_second_turn_while_same_conversation_runs_is_409_and_other_conversation_goes():
+    store, policy = FakeConversations(), _policy(max_concurrent=3, user_per_minute=0)
+    api = client(FakeAgent(answer_reply()), store, policy=policy)
+    busy_id = api.post("/api/conversations").json()["conversation_id"]
+    other_id = api.post("/api/conversations").json()["conversation_id"]
+    held = policy.enter(ME.login_id, busy_id)  # 앞 턴이 아직 처리 중
+    out = api.post(f"/api/conversations/{busy_id}/turns", json={"question": "q"})
+    assert out.status_code == 409 and out.json()["detail"]["error_code"] == "turn_in_progress"
+    assert api.post(f"/api/conversations/{other_id}/turns", json={"question": "q"}).status_code == 200
+    policy.leave(held)
+    assert policy.running == 0  # 끝난 턴은 자리를 돌려줬다
+
+
+def test_busy_and_rate_limited_are_429_and_slot_is_freed_after_agent_error():
+    store = FakeConversations()
+    policy = _policy(max_concurrent=1, user_per_minute=2)
+    api = client(FakeAgent(OSError("lg down"), answer_reply()), store, policy=policy)
+    conversation_id = api.post("/api/conversations").json()["conversation_id"]
+    url = f"/api/conversations/{conversation_id}/turns"
+    assert api.post(url, json={"question": "q"}).status_code == 503
+    assert policy.running == 0  # 예외여도 돌려준다
+
+    held = policy.enter(OTHER.login_id)  # 다른 사람 질문이 하나뿐인 자리를 쥐고 있다
+    out = api.post(url, json={"question": "q"})
+    assert out.status_code == 429 and out.json()["detail"]["error_code"] == "busy"
+    policy.leave(held)
+
+    assert api.post(url, json={"question": "q"}).status_code == 200  # 분당 두 번째
+    out = api.post(url, json={"question": "q"})
+    assert out.status_code == 429 and out.json()["detail"]["error_code"] == "rate_limited"
+    assert int(out.headers["Retry-After"]) == out.json()["detail"]["retry_after_s"] > 0
+    assert len(store.records) == 1
