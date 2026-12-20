@@ -27,6 +27,7 @@ class Mentions:
 
     facilities: tuple[str, ...] | None = None
     facility_unresolved: bool = False  # 호기 번호를 말했는데 설비 하나로 풀리지 않음
+    facility_unknown: bool = False  # 설비마스터 어느 설비 이름에도 없는 호기 번호
     facility_reference: bool = False
     period: Period | None = None  # 연도까지 쓴 기간
     months: tuple[int, ...] = ()  # 연도 없이 쓴 달
@@ -61,9 +62,12 @@ def read_mentions(text: str, table: FacilityAliases, near: tuple[str, ...] = ())
     hint = parse_period(text)
     period = Period(hint.start, hint.end) if hint.start and hint.end and not hint.error else None
     facilities = _facilities(text, table, near)
+    units = {int(a or b) for a, b in vocab.UNIT.findall(text)} if facilities is None else set()
+    unknown = bool(units - _unit_numbers(table))
     return Mentions(
         facilities=facilities,
-        facility_unresolved=facilities is None and bool(vocab.UNIT.search(text)),
+        facility_unresolved=bool(units) and not unknown,
+        facility_unknown=unknown,
         facility_reference=bool(vocab.FACILITY_REFERENCE.search(text)),
         period=period,
         months=() if period else tuple(sorted(month_numbers(text))),
@@ -73,6 +77,11 @@ def read_mentions(text: str, table: FacilityAliases, near: tuple[str, ...] = ())
         shape=tuple(name for name, pattern in vocab.SHAPE_PATTERNS if pattern.search(rest)),
         compare=bool(vocab.COMPARE.search(text)),
     )
+
+
+def _unit_numbers(table: FacilityAliases) -> set[int]:
+    """설비 표시 이름에 나오는 호기 번호(예: `보령 #3 태양광` → 3)."""
+    return {int(n) for name in table.names.values() for n in re.findall(r"#\s*(\d+)", name)}
 
 
 def _metrics(text: str) -> tuple[tuple[str, ...], str]:

@@ -24,6 +24,7 @@ from .mentions import Mentions, month_period, read_mentions
 from .periods import shift_period, shift_year
 from .rewrite import ALL_FACILITIES, facility_label, interpretation, question
 from .slots import Slots
+from .vocab import FACILITY_METRICS
 
 PASS_THROUGH, STANDALONE, INHERIT, ALL_CANDIDATES, CLARIFY = (
     "pass_through",
@@ -70,9 +71,9 @@ def read_turn(
     said = read_mentions(text, table, base.facility_ids if base else ())
     if pending is not None and said.facilities is not None and not said.period_said and not said.metrics:
         return _resolved(replace(pending, facility_ids=said.facilities), ("period", "metric"), names)
-    if state is None or out_of_scope(text) or not said.anything:
-        return Reading(PASS_THROUGH, text)
-    if said.period is not None and said.metrics and not said.facility_reference:
+    if state is None or out_of_scope(text) or not said.anything or said.facility_unknown:
+        return Reading(PASS_THROUGH, text)  # 설비마스터에 없는 호기는 되묻지 않고 안쪽 그래프가 거부한다
+    if _complete(said):
         return Reading(STANDALONE, text)
     slots, inherited = _merge(said, state)
     if not slots.periods:
@@ -80,6 +81,13 @@ def read_turn(
     if _must_ask(said, state, slots, inherited):
         return _clarify(replace(slots, facility_ids=()), table, names)
     return _resolved(slots, inherited, names)
+
+
+def _complete(said: Mentions) -> bool:
+    """혼자서 뜻이 통하는 문장: 기간·지표가 있고, 설비 지표(발전량 등)면 설비까지 말했다."""
+    if said.period is None or not said.metrics or said.facility_reference:
+        return False
+    return said.facilities is not None or not any(m in FACILITY_METRICS for m in said.metrics)
 
 
 def _merge(said: Mentions, state: Slots) -> tuple[Slots, tuple[str, ...]]:
@@ -110,6 +118,8 @@ def _periods(said: Mentions, state: Slots) -> tuple[Period, ...]:
         new = shift_period(base, said.shift)
     if new is None and base is not None and said.previous_year:
         new = shift_year(base, -1)
+    if new is None and base is not None and said.compare and said.facilities is None:
+        new = shift_period(base, -1)  # 새 기간 없이 "비교": 바로 앞의 같은 길이 기간
     if new is None:
         return state.periods
     if said.compare and base is not None and new != base:

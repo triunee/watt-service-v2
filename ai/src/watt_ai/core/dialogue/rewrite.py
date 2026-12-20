@@ -16,6 +16,7 @@ from .slots import Slots
 from .vocab import SHAPE_WORDS
 
 ALL_FACILITIES = "전체 설비"
+_COUNT = {2: "두", 3: "세"}
 _UNREGISTERED = "미등재"
 
 
@@ -34,10 +35,18 @@ def display_names(rows: Iterable[Mapping[str, str | None]]) -> dict[str, str]:
 
 def question(slots: Slots, names: Mapping[str, str]) -> str:
     """혼자서도 뜻이 통하는 단일 턴 질문. 예: `보령 #2 태양광 2024년 5월 발전량 합계 알려 주세요`.
-    기간이 둘 이상이면 `비교`를 붙인다(두 기간의 증감은 커널 `derived`가 계산한다). 조사는 받침에 따라 달라져서 붙이지 않는다."""
-    parts = [_facility_text(slots, names), _periods_text(slots.periods), _what(slots)]
+    기간이 둘 이상이면 학습한 여러 기간 비교 꼴(`… A하고 B 두 기간으로 비교`)로 쓴다. 쉼표로 이으면 계획 모델이
+    두 기간을 한 호출로 합치기 쉽다(두 기간의 증감은 커널 `derived`가 계산한다). 조사는 받침에 따라 달라져서 붙이지 않는다."""
     if len(slots.periods) > 1:
-        parts.append("비교")
+        periods = "하고 ".join(period_text(p) for p in slots.periods)
+        parts = [
+            _facility_text(slots, names),
+            _what(slots),
+            periods,
+            f"{_COUNT.get(len(slots.periods), len(slots.periods))} 기간으로",
+        ]
+        return " ".join(p for p in parts if p) + " 비교해 주세요"
+    parts = [_facility_text(slots, names), _periods_text(slots.periods), _what(slots)]
     return " ".join(p for p in parts if p) + " 알려 주세요"
 
 

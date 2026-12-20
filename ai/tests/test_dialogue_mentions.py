@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from datetime import date
 
-from dialogue_fakes import TABLE
+from dialogue_fakes import ROWS, TABLE
 
 from watt_ai.core.dialogue.mentions import read_mentions
+from watt_ai.core.hints import build_aliases
 from watt_data.query.selection import Period
 
 
@@ -20,8 +21,14 @@ def test_unit_number_alone_resolves_in_the_previous_headquarters():
 
 
 def test_unit_number_that_does_not_resolve_is_flagged_not_guessed():
+    rows = (*ROWS, {"설비ID": "DA-PV09", "발전본부": "다라발전본부", "사업현황_사업명": "다라 #1 태양광"})
+    said = read_mentions("1호기는요", build_aliases(rows), ())  # 두 본부에 다 있는 번호
+    assert said.facilities is None and said.facility_unresolved and not said.facility_unknown
+
+
+def test_unit_number_no_facility_has_is_unknown_not_unresolved():
     said = read("7호기는요", ("GA-PV01",))
-    assert said.facilities is None and said.facility_unresolved
+    assert said.facilities is None and said.facility_unknown and not said.facility_unresolved
 
 
 def test_shared_prefix_alias_is_not_read_as_a_second_facility():
