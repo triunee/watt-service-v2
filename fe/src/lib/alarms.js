@@ -4,7 +4,7 @@ import { formatDate } from "./labels.js";
 
 // 알림 화면(⑧ 조회·⑨ 상세) 공용 표.
 
-// API 대조 알림(일별 실적 API와 값 다름)은 외부 데이터라 화면에 보이지 않는다(어채은 결정 11/01, BE 전달 자료 6절).
+// API 대조 알림(일별 실적 API와 값 다름)은 외부 데이터라 화면에 보이지 않는다(Data 결정 11/01, BE 전달 자료 6절).
 // be 알림 API 는 아직 이 유형을 내보내므로, 유형을 고르지 않은 조회에도 보여 줄 유형 목록을 보내 be 가 건수·쪽을 세게 한다.
 export const HIDDEN_ALARM_TYPES = ["SOURCE_MISMATCH"];
 

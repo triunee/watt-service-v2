@@ -369,7 +369,7 @@ def test_real_tool_error_still_blocks_after_empty_replan(frames):
 
 @pytest.mark.parametrize("failure", [[], PlanUnavailable("timeout", "합성"), PlanUnavailable("empty_plan", "합성")])
 def test_flagged_refuse_is_restored_when_replan_and_rules_give_nothing(frames, failure):
-    """DEC-20261101-02 보완(어채은 검토 1번): 지적만으로 답 JSON 없이 끝나지 않는다 — 지적 전과 같은 refused."""
+    """DEC-20261101-02 보완(Data 검토 1번): 지적만으로 답 JSON 없이 끝나지 않는다 — 지적 전과 같은 refused."""
     from watt_ai.core.planning.arg_check import HintCheck
 
     question = "가나태양광 2025년 1월 발전량 합계를 알려 주세요"

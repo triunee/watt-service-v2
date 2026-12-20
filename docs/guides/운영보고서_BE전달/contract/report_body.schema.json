@@ -52,7 +52,7 @@
             "load_id": {"type": ["string", "null"]},
             "replay_generation": {"type": ["integer", "null"]},
             "rule_version": {"type": "string"},
-            "external_data": {"const": false, "description": "외부 데이터(API 대조)를 쓰지 않는다. 어채은 결정 11/01"}
+            "external_data": {"const": false, "description": "외부 데이터(API 대조)를 쓰지 않는다. Data 결정 11/01"}
           }
         },
         "versions": {

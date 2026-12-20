@@ -159,7 +159,7 @@ def is_short_history(span: tuple[date, date] | None) -> bool:
     """데이터 기간이 공통 지원 범위 전체를 덮지 않는 설비(설비 ID가 아니라 데이터 기간으로 판정).
 
     데이터가 아예 없는 설비(`span is None`)는 원인을 알 수 없어 짧은 이력이 아니다(DEC-20261028-04 보완,
-    2026-10-29 어채은·이주영 합의). `list_facilities`와 판정기(`judgement`)가 이 함수 하나를 쓴다.
+    2026-10-29 Data·AI-B 합의). `list_facilities`와 판정기(`judgement`)가 이 함수 하나를 쓴다.
     """
     return span is not None and overlap(span[0], span[1], Period(SUPPORTED_START, SUPPORTED_END)) != "full"
 

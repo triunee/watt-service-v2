@@ -1,9 +1,9 @@
 # 운영보고서(주간·월간) BE 전달 자료
 
-- 작성: 2026-11-01 밤, 어채은(data·FE). Claude 초안.
-- 받는 사람: 양세윤(BE·infra), 이주영(공유·합의). P3-B02 범위.
+- 작성: 2026-11-01 밤, Data(data·FE). Claude 초안.
+- 받는 사람: BE(BE·infra), AI-B(공유·합의). P3-B02 범위.
 - 기준: `watt-service` main `83d8758`.
-- 설계 근거: 「운영보고서 자동 생성 제안 v2」 + 「v2.1 보완」(어채은, 11/01). 실제 계산값이 들어 있어 저장소 밖에서 공유한다. 이 문서에는 be에 필요한 결정만 옮겼다.
+- 설계 근거: 「운영보고서 자동 생성 제안 v2」 + 「v2.1 보완」(Data, 11/01). 실제 계산값이 들어 있어 저장소 밖에서 공유한다. 이 문서에는 be에 필요한 결정만 옮겼다.
 - **이 폴더가 BE 전달의 단일 출처다.** 질문·회신은 PR #89 코멘트로 남긴다. 화면 구현은 FE PR #91.
 - 실제 값이 들어간 화면 시안은 공개 문항과 겹치므로 이 폴더와 저장소에 넣지 않는다. 이 폴더의 숫자는 모두 **가짜 값**이다.
 
@@ -12,20 +12,20 @@
 ## 0. 요약
 
 1. 보고서는 **주간 팀내·월간 운영진 2종**이다. 본문은 data가 JSON(계약 v1.0)으로 만들고, be가 검증·저장한 뒤 그 JSON 하나로 HTML·PDF를 그린다. 화면과 템플릿은 숫자를 계산하지 않는다.
-2. **외부 데이터는 쓰지 않는다**(어채은 결정 11/01). 일별 실적 API 대조 알림(`SOURCE_MISMATCH`)과 알림 상세의 API 필드는 화면·보고서에서 뺀다(6절).
+2. **외부 데이터는 쓰지 않는다**(Data 결정 11/01). 일별 실적 API 대조 알림(`SOURCE_MISMATCH`)과 알림 상세의 API 필드는 화면·보고서에서 뺀다(6절).
 3. be가 할 일:
    - **API 4개 + 명령 1개**(2절)
    - **DB 변경 SQL 1개**(3절): 임시 PG16에서 시험 통과
    - **WeasyPrint로 HTML→PDF**(5절): 시안을 실제 WeasyPrint 70.0으로 그려 확인함
 4. 일정은 v2와 같다. HTML·저장은 11/03, 서버 PDF는 11/04다(8절).
 5. **홈 화면(보고서 다음 순서):** 홈 요약 API 1개를 요청한다. 설비 목록은 API에서 받고 표시명은 FE 정의를 쓴다(9절, 11/01 회신).
-6. **앱 자료 출처는 리플레이로 통일한다**(11/01, 양세윤 동의). "일반 모드"는 리플레이를 2026-09-01까지 진행한 상태로 대신하고, `WATT_REPLAY_MODE=off`는 비상 경로로 남긴다. 의견 요청·회신·답장은 `01_리플레이통일_의견요청_회신_답장.md`.
+6. **앱 자료 출처는 리플레이로 통일한다**(11/01, BE 동의). "일반 모드"는 리플레이를 2026-09-01까지 진행한 상태로 대신하고, `WATT_REPLAY_MODE=off`는 비상 경로로 남긴다. 의견 요청·회신·답장은 `01_리플레이통일_의견요청_회신_답장.md`.
 
 ## 1. 폴더 구성
 
 | # | 자료 | 파일 | 상태 |
 |---|---|---|---|
-| 1 | 설계 문서 | v2 + v2.1 보완(저장소 밖 공유) | 초안. 결정 1~3은 이주영 합의 대기 |
+| 1 | 설계 문서 | v2 + v2.1 보완(저장소 밖 공유) | 초안. 결정 1~3은 AI-B 합의 대기 |
 | 2 | 본문 JSON 계약 + 가짜 값 예시 | `contract/report_body.schema.json`, `contract/examples/*.json`(4종), `contract/validate_examples.py`, `contract/make_fake_examples.py` | 검증 통과(`contract/validate.log`) |
 | 3 | API 요청서 | 이 문서 2절 | — |
 | 4 | DB 변경 요청 | `db/report_db_change.sql`, `db/app_privilege_check.patch`, `db/run_pg16_check.sh`, `db/pg16_check.log` | 임시 PG16 시험 통과 |
@@ -46,14 +46,14 @@
 | `GET /api/documents/{id}` | 있음 | `body`에 본문 JSON(계약 v1.0)을 그대로 담는다. `answer_scope`는 보고서면 `body.facilities.ids`·`body.period`로 채운다 |
 | `GET /api/documents/{id}/export?format=html\|pdf\|hwpx` | 없음 | HTML 11/03, PDF 11/04, 한글(HWPX) 11/03 월간 · 11/04 주간(P3-F07). 저장된 `body` + 템플릿 버전으로 그린다. 파일명 예: `운영보고서_주간_2025-04-14.pdf`, `운영보고서_월간_2025-04-01.hwpx` |
 | `GET /api/documents/{id}/events` | 없음 | 그 문서의 실행 기록(시작·검증 완료·저장 완료·출력 완료·실패). 화면 "계산·검증 근거" 탭용. 실패 목록 화면은 후속 |
-| `report-backfill`(be 명령) | 없음 | 자동 보고서. 화면 버튼 없음. **범위(11/01 양세윤 권장):** 이 세대 reset 시점의 공개 상한 기준 직전 완결 4주·직전 완결 1개월 + 그 뒤 새로 완결된 주·월 전부. 그 전 기간은 수동 생성(D4)으로 만든다 |
+| `report-backfill`(be 명령) | 없음 | 자동 보고서. 화면 버튼 없음. **범위(11/01 BE 권장):** 이 세대 reset 시점의 공개 상한 기준 직전 완결 4주·직전 완결 1개월 + 그 뒤 새로 완결된 주·월 전부. 그 전 기간은 수동 생성(D4)으로 만든다 |
 
 ### 2-2. 생성 규칙
 
 - **기간:** 주간은 월요일 시작 7일, 월간은 1일 시작 달력 월. 끝나지 않은 기간, 데이터 기간(2023-11-01~2026-08-31) 밖, 공개 상한 밖이면 **422**.
 - **설비:** `facility_ids`를 생략하면 "보고서 종료일까지 첫 기록이 확인된 설비"다(v2 2-6). 일부 설비 선택은 v2.1 9-8 결정 전까지 받는다. 고른 설비는 고유 키에 들어간다.
 - **절:** 끌 수 있는 것은 일별실적(주간)·설비별실적뿐이다. 월간에는 일별실적 절이 없어 `daily`를 보내도 빼고 만든다(오류 아님). 요약 3문장, 머리(기간·자료 기준), 확인사항, 계산근거, 한계, 출처는 늘 들어간다(화면에서 "필수" 잠금, 계약 `sections.always`).
-- **본문 생성:** be는 data 함수를 부른다(질문 경로를 거치지 않음). data(어채은)가 `watt_data.report`로 제공한다(주간 P3-D03, 월간 P3-D04).
+- **본문 생성:** be는 data 함수를 부른다(질문 경로를 거치지 않음). data(Data)가 `watt_data.report`로 제공한다(주간 P3-D03, 월간 P3-D04).
   ```python
   from watt_data.report import AlertDay, AlertSnapshot, ReportCheckFailed, ReportRequestError, build_report_body
 
@@ -222,7 +222,7 @@ uv run python $D/make_fake_examples.py $D/examples   # 예시 다시 만들기(�
 | `design/report_a4_sample.pdf` | 위 HTML을 **WeasyPrint 70.0**으로 그린 결과(일회용 컨테이너 `python:3.12-slim`) |
 | `design/render_sample.py` | JSON → HTML 참고 구현(표준 라이브러리). be는 Jinja2 등으로 옮기면 된다 |
 
-**문서 틀(v0.2, 11/04)** — 한글(HWPX) 월간 보고서와 같은 모양으로 맞췄다(11/04 어채은 요청 "PDF 양식을 한글만큼").
+**문서 틀(v0.2, 11/04)** — 한글(HWPX) 월간 보고서와 같은 모양으로 맞췄다(11/04 Data 요청 "PDF 양식을 한글만큼").
 - 첫 쪽 머리: 문서 이름 · 결재란(담당·검토·승인, 서명 칸 비움) → 제목 상자(남색 굵은 윗선, 월간 = "2025년 4월 태양광 운영실적 보고",
   주간 = 본문 제목의 이름 / 기간 두 줄) → 작성일 · 작성자(문서 작성자, 한글 보고서와 같은 줄).
 - 제목은 □, 항목은 ○, 표·그림 제목은 `< … >` 가운데, 주석은 ※. 표는 위아래 남색 굵은 선 · 머리 줄 바탕 · 안쪽 가는 선.
@@ -253,7 +253,7 @@ uv run python $D/make_fake_examples.py $D/examples   # 예시 다시 만들기(�
 - 기호 ▲▼−≈×Σ는 나눔고딕에 없어 DejaVu Sans로 대체됐다. 시험 이미지에서는 `fonts-dejavu-core`가 `fonts-nanum`과 함께 설치됐다.
 - Pretendard(OFL)는 apt에 없어 글꼴 파일을 이미지에 넣는다. 지금 `be/Dockerfile`은 화면(fe `pretendard-gov`)과 같은 Pretendard GOV 1.3.9 TTF 4종(Regular·Medium·SemiBold·Bold, 배포본 `alternative/`)을 공식 저장소 태그에서 체크섬으로 고정해 받는다. OTF(CFF)를 넣으면 MuPDF 계열 뷰어에서 글자가 빠져 TTF를 쓴다. Pretendard GOV에는 ▲▼−≈×Σ가 있어 DejaVu 대체 없이 그려진다. 나눔고딕·DejaVu는 대체 글꼴로 남긴다.
 - **`be/Dockerfile`(compose `app` 프로필)에만** 넣는다. 채점 때 `docker compose`로 도는 기본 서비스는 `agent`뿐이다. `uv.lock`은 공용이므로 11/03 태그 전에 넣으면 채점 드라이런을 다시 돌린다.
-- HWPX는 1차에서 뺐다가 11/03 어채은 결정으로 월간을 넣고, 11/04 주간도 같은 수준으로 넣었다(P3-F07, `be/src/watt_be/report_hwpx.py`).
+- HWPX는 1차에서 뺐다가 11/03 Data 결정으로 월간을 넣고, 11/04 주간도 같은 수준으로 넣었다(P3-F07, `be/src/watt_be/report_hwpx.py`).
   처음(0.1)은 받은 `공문형_월간보고_양식.hwpx` 빈칸 채우기였으나, 11/03 검토에서 `[ ]` 빈칸·선 없는 표·옛 글꼴 때문에
   "쓸 수 없다"는 의견을 받아 0.2부터 개조식 월간 보고서(A4 2쪽)를 코드로 만든다(`report_hwpx_doc.py`).
   - 차례: 결재란(담당·검토·승인, 서명 칸 비움) → 제목 상자 → 작성일·작성자 → □ 개요 → □ 주요 실적(요약 문장·주요 지표 비교 표·
@@ -278,7 +278,7 @@ uv run python $D/make_fake_examples.py $D/examples   # 예시 다시 만들기(�
 > - 질문 답은 리플레이 상한을 지키지 않으므로 "(전체 제공 데이터)" 표시를 유지해 주세요.
 >
 > **외부 데이터 제외(11/01 결정) — 리플레이 통일 뒤**
-> - 앱 알림은 리플레이(`replay.v_alerts`)에서 읽습니다. 리플레이 알림에는 **일별 실적 API 대조 알림(`SOURCE_MISMATCH`)이 처음부터 없습니다**(`watt_data.replay.alerts`). 그래서 일반 모드용 새 알림 적재본은 만들지 않습니다(11/01 양세윤 동의).
+> - 앱 알림은 리플레이(`replay.v_alerts`)에서 읽습니다. 리플레이 알림에는 **일별 실적 API 대조 알림(`SOURCE_MISMATCH`)이 처음부터 없습니다**(`watt_data.replay.alerts`). 그래서 일반 모드용 새 알림 적재본은 만들지 않습니다(11/01 BE 동의).
 > - **비상 경로(`WATT_REPLAY_MODE=off`)에서 `monitoring.alerts`를 읽을 때만** `SOURCE_MISMATCH`를 뺍니다(지금 적재 39건 → 29건, 확인 요청 18·정보 11). 보고서 계약(4절)이 이 유형을 거부하므로, 빼지 않으면 비상 경로에서 그 기간 보고서 생성이 실패합니다. 기준일·알림 출처를 주는 basis 함수 한 곳에서 처리하면 됩니다.
 > - 비상 경로의 효율 저하일(`LOW_EFFICIENCY`)은 재적재하지 않고 "미적용"으로 둡니다.
 > - 비상 경로의 알림 상세(A3)에서 외부 API에서 온 필드를 보이지 않습니다:
@@ -299,13 +299,13 @@ uv run python $D/make_fake_examples.py $D/examples   # 예시 다시 만들기(�
 | B-12 | L3 `blocked.last_draft`(마지막 시도 응답) | 결정 필요(FE). 권장: **후속**(없으면 그 줄을 숨김) |
 | B-15 | Q1 응답 `alternatives`(대안 질문 문장) | 결정 필요(FE). 권장: **후속**(채점과 무관, 없으면 버튼을 숨김) |
 
-## 8. 일정 (11/01 양세윤 회신 반영)
+## 8. 일정 (11/01 BE 회신 반영)
 
 **be 작업 순서(회신):** DB·의존성 → 상태 → 보고서(주간·HTML) → 알림 → 보고서(월간·backfill) → 설비 → PDF → 홈
 
-| 날짜 | data(어채은) | be(양세윤) | 함께 |
+| 날짜 | data(Data) | be(BE) | 함께 |
 |---|---|---|---|
-| 11/02 오전 | 계약 v1.0 확정, #63 병합 준비 | DB·의존성: DB 변경 PR(`report_db_change.sql` + 권한 점검 패치), WeasyPrint 의존성 | DB 계약 이주영 확인, 이주영 합의(결정 1~3), 멘토 확인("추정 정산단가") |
+| 11/02 오전 | 계약 v1.0 확정, #63 병합 준비 | DB·의존성: DB 변경 PR(`report_db_change.sql` + 권한 점검 패치), WeasyPrint 의존성 | DB 계약 AI-B 확인, AI-B 합의(결정 1~3), 멘토 확인("추정 정산단가") |
 | 11/02 | `build_report_body` 주간, 리플레이 읽기 함수, **#63 병합(18:00 전)** | 상태(`replay.v_clock`), 보고서 주간·HTML, 저장 함수 | |
 | 11/02 저녁 | — | **공용 replay 설치 + app 표 배포(보고서 DB 변경 포함) 한 번에** | #63이 늦으면 #63의 `replay_schema.sql` 재적용 → reset(답장 2번) |
 | 11/03 | 월간·13개월·공통 설비, 리플레이 알림 재구성 | 알림(리플레이), 월간 저장, `report-backfill`, 실행 기록 조회 | 18:00 코드 동결(v1.0 태그). 의존성 변경은 태그 전에 채점 드라이런 |
@@ -314,7 +314,7 @@ uv run python $D/make_fake_examples.py $D/examples   # 예시 다시 만들기(�
 
 ## 9. 홈 화면: 요약 API 요청과 설비 목록 질문
 
-근거는 FE 홈 개편 제안(어채은, 저장소 밖 공유)과 11/01 결정이다. 화면은 FE PR #91. 일정은 보고서(2~8절) 다음, P2다.
+근거는 FE 홈 개편 제안(Data, 저장소 밖 공유)과 11/01 결정이다. 화면은 FE PR #91. 일정은 보고서(2~8절) 다음, P2다.
 
 ### 9-1. `GET /api/dashboard/summary?date=YYYY-MM-DD` (신규 요청)
 
@@ -331,7 +331,7 @@ uv run python $D/make_fake_examples.py $D/examples   # 예시 다시 만들기(�
 | **리플레이(기본)** | `replay.v_smp_hourly`·`replay.v_smp_daily` | `replay.v_weather_daily` |
 | 비상(off) | `provided.smp_hourly`·`provided.smp_daily`(active load) | `provided.weather_daily`(active load) |
 
-- 조회 함수는 data(어채은)가 `watt_data.db.repository`에 더한다(알림 조회와 같은 방식). be는 그 함수를 부른다.
+- 조회 함수는 data(Data)가 `watt_data.db.repository`에 더한다(알림 조회와 같은 방식). be는 그 함수를 부른다.
   - **들어감(P3-D06):** `repository.get_dashboard_summary(conn, mode="replay", day=None, load_id=None)` → 아래 응답 모양 그대로(dict).
     비상 경로는 `mode="normal", load_id=<get_active_load() 결과>`(적재 확인 `require_load`는 알림 조회처럼 be가 먼저).
     `day` 생략 = 공개 상한. 공개 상한 뒤 = `DashboardRequestError`(`.code == "out_of_range"`, 422),
@@ -352,7 +352,7 @@ uv run python $D/make_fake_examples.py $D/examples   # 예시 다시 만들기(�
 
 ### 9-2. 설비 목록 — 회신 받음(11/01)
 
-**결정(양세윤 회신):** 목록과 용량은 `/api/facilities`에서 받고, 리플레이 시계 기준으로 자른다. 표시 이름은 FE 정의를 유지한다.
+**결정(BE 회신):** 목록과 용량은 `/api/facilities`에서 받고, 리플레이 시계 기준으로 자른다. 표시 이름은 FE 정의를 유지한다.
 
 **답장으로 보탤 것**(`01_…` 답장 4번)
 - 자르는 규칙은 보고서와 같게 한다: 기준일까지 첫 기록이 있는 설비(기간 안에 행이 없어도 포함), 용량 = 기준일 이하 마지막 기록. 응답에 **용량 기록일** 칸을 더한다.

@@ -4,7 +4,7 @@
 - 리플레이(WATT_REPLAY_MODE=on): replay.v_alert_days 에 v_alerts 의 유형·설비를 붙인다. 뷰는 현재 세대·공개 상한 이하만
   보여 주고, 리플레이 알림에는 외부 API 대조 알림이 처음부터 없다. 종료일 기준 재집계는 data(alert_items)가 한다.
 - 비상 경로(off): 서비스 적재의 monitoring.alert_dates(알림-날짜 행)에 alerts.유형코드를 붙이고,
-  일별 실적 API 대조 알림(SOURCE_MISMATCH)은 외부 데이터라 뺀다(BE 전달 자료 6절, 어채은 결정 11/01).
+  일별 실적 API 대조 알림(SOURCE_MISMATCH)은 외부 데이터라 뺀다(BE 전달 자료 6절, Data 결정 11/01).
 읽기 함수가 데이터 쪽(P3-D05)에 생기면 그것으로 바꾼다.
 """
 
