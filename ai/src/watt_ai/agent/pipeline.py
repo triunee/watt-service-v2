@@ -45,7 +45,7 @@ from watt_data.query.frames import Frames
 from watt_data.query.judgement import Judgement
 
 from ..core.execution import Runner
-from ..core.planning import Planner
+from ..core.planning import PlannedCall, Planner
 from .attempts import Attempt, Trace
 from .detail import DetailWriter
 from .followup import MissingMetrics, RuleFollow
@@ -82,10 +82,14 @@ class PipelineError(Exception):
 
 @dataclass(frozen=True)
 class PipelineRun:
+    """`final_calls`: 답을 만든 호출(바로잡기 뒤 실행한 호출, 후속 호출 포함, 지적받아 실행하지 않은 호출 제외).
+    시도 기록(`attempts`)의 마지막 계획과 다를 수 있다. 멀티턴 바깥 그래프가 다음 턴에 물려받을 칸을 여기서 읽는다."""
+
     answer: dict[str, Any]
     attempts: tuple[Attempt, ...]
     judgement: Judgement
     trace: Trace = field(default_factory=Trace)
+    final_calls: tuple[PlannedCall, ...] = ()
 
     @property
     def replans(self) -> int:
@@ -143,7 +147,10 @@ def run(
     trace, failure = _trace(state, stages, usage), state["failure"]
     if failure:
         raise PipelineError(failure.code, failure.message, trace, failure.kind, failure.rule_errors)
-    return PipelineRun(state["answer"], trace.attempts, state["judgement"], trace)
+    final = state["final"]
+    assert final is not None  # 실패가 없으면 후속·예비 경로 노드가 채운다
+    calls = tuple(item.call for item in final.ran)
+    return PipelineRun(state["answer"], trace.attempts, state["judgement"], trace, calls)
 
 
 def _trace(state: TurnState, stages: StageClock, usage: UsageMeter | None) -> Trace:

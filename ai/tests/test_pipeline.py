@@ -67,6 +67,17 @@ def test_tool_error_triggers_one_replan_with_feedback(frames):
     assert run_.answer["status"] == "answered"
 
 
+def test_final_calls_are_the_calls_behind_the_answer(frames):
+    calls = [gen("2025-01", "2025-01"), gen("2025-02", "2025-02")]
+    assert run("Q13", "합성 질문", Scripted(calls), frames).final_calls == tuple(calls)
+
+
+def test_final_calls_come_from_the_replan_not_the_failed_plan(frames):
+    bad = PlannedCall("get_generation", {"start_date": "2025-01", "end_date": "2025-01", "aggregation": "sum"})
+    run_ = run("Q14", "합성 질문", Scripted([bad], [gen("2025-01", "2025-01")]), frames)
+    assert run_.replans == 1 and run_.final_calls == (gen("2025-01", "2025-01"),)
+
+
 def test_tool_error_after_last_plan_fails_without_partial_answer(frames):
     bad = PlannedCall("없는_도구", {})
     with pytest.raises(PipelineError) as caught:

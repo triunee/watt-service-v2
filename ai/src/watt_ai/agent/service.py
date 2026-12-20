@@ -80,11 +80,13 @@ class AnswerError(Exception):
 
 @dataclass(frozen=True)
 class AnswerRun:
-    """답 + 추적 로그 재료. `llm_latency_ms`: 계획 LLM 호출 시간 합, LLM을 부르지 않았으면 None."""
+    """답 + 추적 로그 재료. `llm_latency_ms`: 계획 LLM 호출 시간 합, LLM을 부르지 않았으면 None.
+    `final_calls`: 답을 만든 호출(`PipelineRun.final_calls`). 멀티턴에서 다음 턴이 물려받을 칸을 읽는 곳이다."""
 
     answer: dict[str, Any]
     trace: dict[str, Any]
     llm_latency_ms: int | None
+    final_calls: tuple[PlannedCall, ...] = ()
 
 
 class UnconfiguredPlanner:
@@ -207,7 +209,8 @@ def answer_run(
             detail=detail_for(settings, usage),
             usage=usage,
         )
-        return AnswerRun(result.answer, result.trace.to_dict(), timer.latency_ms if timer else None)
+        latency = timer.latency_ms if timer else None
+        return AnswerRun(result.answer, result.trace.to_dict(), latency, result.final_calls)
     except AnswerError as error:
         error.llm_latency_ms = timer.latency_ms if timer else None
         raise

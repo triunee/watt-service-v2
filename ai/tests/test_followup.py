@@ -70,6 +70,7 @@ def test_date_follow_up_merges_both_steps_into_one_answer(frames):
     assert "%" in {f["unit"] for f in result.answer["figures"]}
     assert result.trace.follow_ups == 1 and result.replans == 0
     assert len(result.judgement.calls) == 2
+    assert [c.tool for c in result.final_calls] == ["get_daily_ranking", "get_capacity_factor"]
 
 
 def test_no_missing_metric_skips_follow_up(frames):
