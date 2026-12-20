@@ -122,8 +122,8 @@ def _must_ask(said: Mentions, state: Slots, slots: Slots, inherited: tuple[str, 
         return True
     if not slots.facility_topic:
         return False
-    if said.facility_reference and said.facilities is None and not state.facility_ids:
-        return True  # "거기"가 가리킬 설비가 앞 대화에 없다
+    if said.facility_reference and said.facilities is None and not state.facility_topic and not state.facility_ids:
+        return True  # "거기"가 가리킬 설비가 앞 대화에 없다(SMP·기상 주제였다)
     return "facility" in inherited and len(slots.facility_ids) > MAX_CANDIDATES
 
 

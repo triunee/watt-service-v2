@@ -111,3 +111,9 @@ def test_choice_after_asking_back_fills_the_pending_slots():
 def test_weather_follow_up_keeps_facility_in_state_but_not_in_question():
     r = turn("그날 일사량은요")
     assert r.slots.facility_ids == ("GA-PV01",) and r.question == "2024년 5월 일사량 알려 주세요"
+
+
+def test_reference_after_all_facilities_question_is_not_asked_back():
+    everything = slots_of([gen("2024-05-01", "2024-05-31")])
+    r = turn("거기 이용률은요", everything)
+    assert r.kind == INHERIT and r.slots.facility_ids == ()

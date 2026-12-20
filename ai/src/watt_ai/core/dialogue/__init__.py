@@ -5,7 +5,7 @@
 
 from .reading import ALL_CANDIDATES, CLARIFY, INHERIT, PASS_THROUGH, STANDALONE, Option, Reading, read_turn
 from .rewrite import display_names, interpretation, question
-from .slots import Slots, slots_of
+from .slots import Slots, remembered, slots_of
 
 __all__ = [
     "ALL_CANDIDATES",
@@ -20,5 +20,6 @@ __all__ = [
     "interpretation",
     "question",
     "read_turn",
+    "remembered",
     "slots_of",
 ]

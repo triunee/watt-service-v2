@@ -46,6 +46,7 @@ def _turn_row(by_criterion: dict[str, TurnScore]) -> dict[str, Any]:
             "parse_source": prediction.parse_source,
             "error": prediction.error,
             "latency_s": round(prediction.latency_s, 3),
+            **({"extra": s.reply.extra} if s.reply.extra is not None else {}),
         },
         "clarify_outcome": s.clarify_outcome,
         **{flag: {name: getattr(c, flag) for name, c in by_criterion.items()} for flag in flags},

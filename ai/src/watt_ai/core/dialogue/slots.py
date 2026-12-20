@@ -78,6 +78,13 @@ def slots_of(calls: Sequence[PlannedCall], previous: Slots | None = None) -> Slo
     return Slots(facilities, _periods(data), _unique(_metric(c) for c in data), _unique(_shape(c) for c in data))
 
 
+def remembered(calls: Sequence[PlannedCall], previous: Slots | None, follow_up: bool) -> Slots | None:
+    """턴이 끝난 뒤의 칸. 이어 묻기 턴만 앞 칸(SMP·기상일 때의 설비)을 잇고, 주제 전환·원문 그대로 넘긴 턴은 새로 뽑는다.
+    조회 호출이 없으면(실패·거부) 앞 칸 그대로. 주제를 바꾼 뒤 "거기"가 몇 턴 전 설비를 조용히 쓰지 않게 하려는 것이다."""
+    slots = slots_of(calls, previous if follow_up else None)
+    return slots if slots is not None else previous
+
+
 def _periods(calls: Sequence[PlannedCall]) -> tuple[Period, ...]:
     found: list[Period] = []
     for c in calls:
