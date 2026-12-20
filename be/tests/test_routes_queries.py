@@ -8,10 +8,12 @@ pytest.importorskip("httpx")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from watt_be.api_common import get_store  # noqa: E402
+from watt_be.api_common import get_policy, get_store  # noqa: E402
 from watt_be.app import create_app, get_agent, get_current_user  # noqa: E402
 from watt_be.history import QaRecord, StoredRecord  # noqa: E402
 from watt_be.ports import AgentFailure  # noqa: E402
+from watt_be.runtime_policy import MemoryRuntimePolicy  # noqa: E402
+from watt_be.settings import RuntimeSettings  # noqa: E402
 from watt_be.users import User  # noqa: E402
 
 ME = User(7, "syn-me", "합성 사용자", "합성팀")
@@ -256,3 +258,18 @@ def test_question_scrap_reference_with_unknown_facilities_is_rejected():
     assert response.status_code == 422
     assert response.json()["detail"]["error_code"] == "reference_scope_unknown"
     assert agent.questions == [] and len(store.records) == 1  # 미리 넣은 이전 질의 1건뿐
+
+
+def test_busy_and_rate_limit_are_429_and_not_saved():
+    store, agent = FakeStore(), FakeAgent(result=ANSWER)
+    policy = MemoryRuntimePolicy(RuntimeSettings(max_concurrent=1, user_per_minute=1))
+    api = client(agent, store)
+    api.app.dependency_overrides[get_policy] = lambda: policy
+    held = policy.enter(OTHER.login_id)
+    out = api.post("/api/queries", json={"question": "합성 질문"})
+    assert out.status_code == 429 and out.json()["detail"]["error_code"] == "busy"
+    policy.leave(held)
+    assert api.post("/api/queries", json={"question": "합성 질문"}).status_code == 200
+    out = api.post("/api/queries", json={"question": "합성 질문"})
+    assert out.json()["detail"]["error_code"] == "rate_limited" and "Retry-After" in out.headers
+    assert len(store.records) == 1 and len(agent.questions) == 1 and policy.running == 0

@@ -68,3 +68,21 @@ def test_unknown_auth_mode_stops(monkeypatch):
     monkeypatch.setenv("WATT_AUTH_MODE", "none")
     with pytest.raises(SettingsError):
         check_startup(load_settings())
+
+
+def test_runtime_limits_default_and_env(monkeypatch):
+    for name in ("WATT_MAX_CONCURRENT_QUERIES", "WATT_USER_QUERIES_PER_MIN", "WATT_MAX_CONVERSATION_TURNS"):
+        monkeypatch.delenv(name, raising=False)
+    runtime = load_settings().runtime
+    assert (runtime.max_concurrent, runtime.user_per_minute, runtime.max_turns) == (2, 10, 20)
+    monkeypatch.setenv("WATT_MAX_CONCURRENT_QUERIES", "0")
+    monkeypatch.setenv("WATT_USER_QUERIES_PER_MIN", "30")
+    runtime = load_settings().runtime
+    assert (runtime.max_concurrent, runtime.user_per_minute, runtime.max_turns) == (0, 30, 20)
+
+
+@pytest.mark.parametrize("raw", ["-1", "two"])
+def test_bad_runtime_limit_is_settings_error(monkeypatch, raw):
+    monkeypatch.setenv("WATT_MAX_CONVERSATION_TURNS", raw)
+    with pytest.raises(SettingsError, match="WATT_MAX_CONVERSATION_TURNS"):
+        load_settings()

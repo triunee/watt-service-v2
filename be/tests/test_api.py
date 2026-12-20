@@ -5,8 +5,11 @@ pytest.importorskip("httpx")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
+from watt_be.api_common import get_policy  # noqa: E402
 from watt_be.app import create_app, get_agent, get_current_user  # noqa: E402
 from watt_be.ports import AgentFailure  # noqa: E402
+from watt_be.runtime_policy import MemoryRuntimePolicy  # noqa: E402
+from watt_be.settings import RuntimeSettings  # noqa: E402
 from watt_be.users import User  # noqa: E402
 from watt_contracts import schema_errors  # noqa: E402
 from watt_data.paths import find_data_dir  # noqa: E402
@@ -81,3 +84,13 @@ def test_in_process_answer_matches_schema():
     )
     assert response.status_code == 200
     assert schema_errors(response.json()) == []
+
+
+def test_ask_goes_through_runtime_policy():
+    policy = MemoryRuntimePolicy(RuntimeSettings(max_concurrent=1, user_per_minute=1))
+    api = client_with(FakeAgent(failure=AgentFailure("not_implemented", "미구현")))
+    api.app.dependency_overrides[get_policy] = lambda: policy
+    assert api.post("/api/ask", json={"question": "q"}).status_code == 501
+    assert policy.running == 0  # 실패해도 자리를 돌려준다
+    out = api.post("/api/ask", json={"question": "q"})
+    assert out.status_code == 429 and out.json()["detail"]["error_code"] == "rate_limited"

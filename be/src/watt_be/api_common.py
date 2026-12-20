@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Annotated, Any
 
 from fastapi import Cookie, Depends, HTTPException, Request
@@ -18,6 +20,7 @@ from .replay_alarms import ReplayAlarmSource
 from .replay_clock import ReplayClock, ReplayClockSource, ReplayUnavailable
 from .report_store import ReportStore
 from .reports import ReportService
+from .runtime_policy import PolicyDenied, RuntimePolicy
 from .sessions import COOKIE_NAME
 from .settings import Settings
 from .users import User, UserStore
@@ -40,7 +43,7 @@ class AnswerScope(BaseModel):
 class ErrorBody(BaseModel):
     error_code: str
     message: str
-    retry_after_s: int | None = None  # 429(로그인 잠김)일 때 풀릴 때까지 남은 초. Retry-After 헤더와 같다
+    retry_after_s: int | None = None  # 429(로그인 잠김·rate_limited)일 때 풀릴 때까지 남은 초. Retry-After 헤더와 같다
 
 
 def http_error(status: int, code: str, message: str) -> HTTPException:
@@ -53,6 +56,38 @@ def auth_http(exc: AuthError) -> HTTPException:
         return HTTPException(status_code=exc.status, detail=detail)
     detail["retry_after_s"] = exc.retry_after_s
     return HTTPException(exc.status, detail=detail, headers={"Retry-After": str(exc.retry_after_s)})
+
+
+def policy_http(exc: PolicyDenied) -> HTTPException:
+    detail: dict[str, Any] = {"error_code": exc.code, "message": exc.message}
+    if exc.retry_after_s is None:
+        return HTTPException(status_code=exc.status, detail=detail)
+    detail["retry_after_s"] = exc.retry_after_s
+    return HTTPException(exc.status, detail=detail, headers={"Retry-After": str(exc.retry_after_s)})
+
+
+@contextmanager
+def admitted(policy: RuntimePolicy, user: User, conversation_id: str | None = None) -> Iterator[None]:
+    """질문을 LLM 에 보내는 동안 정책 자리를 잡는다. 못 잡으면 409·429, 끝나면(예외여도) 돌려준다."""
+    try:
+        ticket = policy.enter(user.login_id, conversation_id)
+    except PolicyDenied as exc:
+        raise policy_http(exc) from exc
+    try:
+        yield
+    finally:
+        policy.leave(ticket)
+
+
+def check_turns(policy: RuntimePolicy, turn_count: int) -> None:
+    try:
+        policy.check_turns(turn_count)
+    except PolicyDenied as exc:
+        raise policy_http(exc) from exc
+
+
+def get_policy(request: Request) -> RuntimePolicy:
+    return request.app.state.policy
 
 
 def get_settings(request: Request) -> Settings:
