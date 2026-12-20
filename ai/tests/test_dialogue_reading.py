@@ -97,8 +97,30 @@ def test_metric_without_reference_in_market_topic_uses_all_facilities():
     assert r.kind == INHERIT and r.slots.facility_ids == () and r.question.startswith("전체 설비 ")
 
 
-def test_unresolved_unit_asks_back():
-    assert turn("7호기는요").kind == CLARIFY
+def test_unit_number_no_facility_has_goes_through_to_be_refused():
+    assert turn("7호기는요").kind == PASS_THROUGH
+
+
+def test_facility_metric_without_facility_inherits_the_facility():
+    r = turn("2024년 7월 이용률은요")
+    assert r.kind == INHERIT and r.slots.facility_ids == ("GA-PV01",) and "facility" in r.inherited
+
+
+def test_shared_metric_with_full_period_is_a_new_question():
+    assert turn("2024년 7월 SMP 평균은요").kind == STANDALONE
+
+
+def test_compare_without_a_new_period_takes_the_period_just_before():
+    quarter = slots_of([gen("2024-04-01", "2024-06-30", "GA-PV01")])
+    r = turn("비교하면요", quarter)
+    assert [(p.start.isoformat(), p.end.isoformat()) for p in r.slots.periods] == [
+        ("2024-01-01", "2024-03-31"),
+        ("2024-04-01", "2024-06-30"),
+    ]
+    assert (
+        r.question
+        == "가나 #1 태양광 발전량 2024년 1월부터 2024년 3월까지하고 2024년 4월부터 2024년 6월까지 두 기간으로 비교해 주세요"
+    )
 
 
 def test_choice_after_asking_back_fills_the_pending_slots():
