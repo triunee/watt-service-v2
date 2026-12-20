@@ -29,6 +29,10 @@ _TOOL_METRIC = {
 # kWh/MJ 지표는 발전량·일사량으로 계산하고 이용률 어휘(`METRICS`)로 물은 질문에도 답할 수 있다
 _EFFICIENCY = {"kwh_per_mj", "kwh_per_kw_mj"}
 _EFFICIENCY_COVERS = frozenset(METRIC_LABELS[m] for m in ("generation", "utilization", "irradiance"))
+# 추정정산액 = 일별 발전량 × 그날 SMP. 질문이 두 재료를 함께 말하면 정산액 하나로 답할 수 있다(재료를 하나만 말하면 그 값을 묻는 것).
+# 재계획을 부를지 볼 때만 쓴다. 계획 바로잡기는 재료 호출을 근거로 더해도 되므로 그대로 둔다
+_SETTLEMENT = METRIC_LABELS["settlement_estimate"]
+_SETTLEMENT_PARTS = ("generation", "smp")
 
 
 def question_metrics(question: str) -> tuple[str, ...]:
@@ -37,12 +41,19 @@ def question_metrics(question: str) -> tuple[str, ...]:
     return tuple(name for name, pattern in METRICS if re.search(pattern, text, re.I))
 
 
-def uncalled_metrics(metrics: Sequence[str], calls: Sequence[PlannedCall]) -> tuple[str, ...]:
-    """`metrics` 중 어느 호출도 다루지 않은 지표의 도구 이름. 대조하지 않는 지표는 뺀다."""
+def uncalled_metrics(
+    metrics: Sequence[str], calls: Sequence[PlannedCall], *, settlement_covers_parts: bool = False
+) -> tuple[str, ...]:
+    """`metrics` 중 어느 호출도 다루지 않은 지표의 도구 이름. 대조하지 않는 지표는 뺀다.
+
+    `settlement_covers_parts`: 질문이 발전량과 SMP를 함께 말했으면 정산액 호출이 둘을 다룬 것으로 본다(재계획 판단용).
+    """
     called = {c.args[a] for c in calls for a in _METRIC_ARGS if isinstance(c.args.get(a), str)}
     called |= {_TOOL_METRIC[c.tool] for c in calls if c.tool in _TOOL_METRIC and not c.args.get("metric")}
     if called & _EFFICIENCY:
         called |= _EFFICIENCY_COVERS
+    if settlement_covers_parts and _SETTLEMENT in called and all(m in metrics for m in _SETTLEMENT_PARTS):
+        called |= {METRIC_LABELS[m] for m in _SETTLEMENT_PARTS}
     missing = [METRIC_LABELS[m] for m in metrics if m in _CHECKED and METRIC_LABELS[m] not in called]
     # 막연한 기상 어휘는 기상 항목을 하나라도 다루면 된다
     if "weather" in metrics and not called & _WEATHER_ITEMS and not any(c.tool == "get_weather" for c in calls):
