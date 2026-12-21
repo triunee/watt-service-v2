@@ -7,7 +7,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from watt_ai.agent.config import llm_settings
-from watt_ai.eval.plan_accuracy.client import OpenAIToolClient, parse_message
+from watt_ai.eval.plan_accuracy.client import OpenAIToolClient, parse_message, read_usage
+from watt_ai.ext.finetune.profile import load_profile
 
 
 class _Fake(BaseHTTPRequestHandler):
@@ -21,8 +22,11 @@ class _Fake(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         _Fake.received.append({"path": self.path, "auth": self.headers.get("Authorization"), "body": body})
         if _Fake.reply.get("status"):
+            data = json.dumps(_Fake.reply.get("error", {})).encode()
             self.send_response(_Fake.reply["status"])
+            self.send_header("Content-Length", str(len(data)))
             self.end_headers()
+            self.wfile.write(data)
             return
         data = json.dumps(_Fake.reply).encode()
         self.send_response(200)
@@ -141,3 +145,32 @@ def test_complete_sends_conversation_messages_as_is(server):
     prediction = _client(server).complete(messages, [{"t": 1}])
     assert _Fake.received[0]["body"]["messages"] == messages
     assert prediction.parse_source == "none" and prediction.content == "어느 설비요?"
+
+
+def test_openai_profile_sends_no_template_kwargs_and_records_usage(server):
+    _Fake.reply = {
+        "model": "m-2025-04-14",
+        "usage": {"prompt_tokens": 50, "completion_tokens": 7, "prompt_tokens_details": {"cached_tokens": 0}},
+        "choices": [{"message": {"content": None, "tool_calls": [{"function": {"name": "a", "arguments": "{}"}}]}}],
+    }
+    env = {"LLM_BASE_URL": server, "LLM_MODEL": "m", "LLM_API_KEY": "k"}
+    client = OpenAIToolClient(llm_settings(env), thinking=False, profile=load_profile("openai-api"))
+    prediction = client.plan("s", "q", [])
+    assert "chat_template_kwargs" not in _Fake.received[0]["body"] and client.chat_template_kwargs == {}
+    assert prediction.usage == {"prompt_tokens": 50, "completion_tokens": 7, "cached_tokens": 0}
+    assert prediction.served_model == "m-2025-04-14" and prediction.parse_source == "tool_calls"
+
+
+def test_http_error_keeps_server_reason(server):
+    _Fake.reply = {"status": 400, "error": {"error": {"message": "Unrecognized request argument"}}}
+    prediction = _client(server).plan("s", "q", [])
+    assert prediction.parse_source == "error" and "Unrecognized request argument" in prediction.error
+
+
+def test_read_usage_without_details_or_usage():
+    assert read_usage({"usage": {"prompt_tokens": 3, "completion_tokens": 1}}) == {
+        "prompt_tokens": 3,
+        "completion_tokens": 1,
+        "cached_tokens": 0,
+    }
+    assert read_usage({}) is None and read_usage({"usage": "x"}) is None

@@ -38,7 +38,9 @@ class _Server(BaseHTTPRequestHandler):
             message["tool_calls"] = [{"function": {"name": GEN["name"], "arguments": json.dumps(GEN["arguments"])}}]
         elif question == "q1":
             message["content"] = "<tool_call>\n" + json.dumps(REFUSE, ensure_ascii=False) + "\n</tool_call>"
-        data = json.dumps({"choices": [{"message": message}]}, ensure_ascii=False).encode()
+        usage = {"prompt_tokens": 100, "completion_tokens": 10, "prompt_tokens_details": {"cached_tokens": 64}}
+        reply = {"model": "fake-2026-01-01", "choices": [{"message": message}], "usage": usage}
+        data = json.dumps(reply, ensure_ascii=False).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
@@ -232,3 +234,34 @@ def test_eval_count_split_is_labelled_apart_from_the_default_eval(endpoint, data
     tools = hashlib.sha256((data_dir / "tools.json").read_bytes()).hexdigest()[:8]
     assert f"{sha('eval.jsonl')}·{tools}" in markdown and f"eval_count:{sha('eval_count.jsonl')}·{tools}" in markdown
     assert "synthetic_eval_count" in markdown and "eval 버전이 run마다 다르다" not in markdown
+
+
+def test_run_reads_sealed_summary_without_config_and_records_usage(endpoint, data_dir, monkeypatch):
+    """봉인 세트 빌더 summary(맨 위 seed만, config 없음) + 상용 API 프로필(chat_template_kwargs를 보내지 않음)."""
+    summary = {"seed": 11, "render": {"thinking": False, "prompt_version": "plan_v0", "profile": "qwen3-8b"}}
+    (data_dir / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+    monkeypatch.setenv("LLM_BASE_URL", endpoint)
+    monkeypatch.setenv("LLM_MODEL", "fake")
+    monkeypatch.delenv("LLM_EXTRA_BODY", raising=False)
+    out = data_dir / "api.json"
+    argv = ["run", "--data", str(data_dir), "--profile", "openai-api", "--label", "api", "--out", str(out)]
+    assert main(argv) == 0
+
+    result = json.loads(out.read_text(encoding="utf-8"))
+    assert result["seed"] == 11 and result["dataset"]["data_config"] == {"seed": 11}
+    assert result["profile"] == "openai-api" and result["chat_template_kwargs"] == {}
+    assert all("chat_template_kwargs" not in body for body in _Server.received)
+    assert result["usage"] == {
+        "n_with_usage": 3,
+        "prompt_tokens": 300,
+        "completion_tokens": 30,
+        "cached_tokens": 192,
+        "per_item_mean": {"prompt_tokens": 100.0, "completion_tokens": 10.0, "cached_tokens": 64.0},
+        "served_models": {"fake-2026-01-01": 3},
+    }
+    assert result["samples"][0]["served_model"] == "fake-2026-01-01"
+
+    # 다시 채점해도 토큰 기록은 남는다
+    again = data_dir / "api-rescored.json"
+    assert main(["rescore", str(out), "--data", str(data_dir), "--out", str(again)]) == 0
+    assert json.loads(again.read_text(encoding="utf-8"))["usage"] == result["usage"]

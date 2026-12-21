@@ -64,6 +64,21 @@ def parse_message(
     return (), "none"
 
 
+def read_usage(data: Mapping[str, Any]) -> dict[str, int] | None:
+    """응답 usage → 입력·출력·캐시 입력 토큰(비용 계산용). 없거나 모양이 다르면 None."""
+    usage = data.get("usage")
+    if not isinstance(usage, Mapping):
+        return None
+    details = usage.get("prompt_tokens_details")
+    cached = details.get("cached_tokens") if isinstance(details, Mapping) else None
+    values = {
+        "prompt_tokens": usage.get("prompt_tokens"),
+        "completion_tokens": usage.get("completion_tokens"),
+        "cached_tokens": cached or 0,
+    }
+    return {k: int(v) for k, v in values.items() if isinstance(v, int | float)} or None
+
+
 def merge_chat_template_kwargs(
     extra_body: Mapping[str, Any], *, thinking: bool, profile: ModelProfile | None = None
 ) -> dict[str, Any]:
@@ -120,6 +135,10 @@ class OpenAIToolClient:
         try:
             with urllib.request.urlopen(request, timeout=self._settings.timeout_s) as response:
                 data = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as error:
+            # 서버가 밝힌 사유(예: 모르는 요청 키)를 남긴다. 요청 헤더(키)는 담지 않는다
+            reason = error.read().decode("utf-8", "replace")[:300]
+            return Prediction((), time.perf_counter() - started, "error", f"HTTPError: {error} {reason}".strip())
         except (urllib.error.URLError, TimeoutError, ValueError) as error:
             return Prediction((), time.perf_counter() - started, "error", f"{type(error).__name__}: {error}")
         latency = time.perf_counter() - started
@@ -128,4 +147,5 @@ class OpenAIToolClient:
         except (KeyError, IndexError, TypeError):
             return Prediction((), latency, "error", "응답에 choices[0].message가 없다")
         calls, source = parse_message(message, self._call_format)
-        return Prediction(calls, latency, source, None, message.get("content") or "")
+        served = data.get("model") if isinstance(data.get("model"), str) else None
+        return Prediction(calls, latency, source, None, message.get("content") or "", read_usage(data), served)

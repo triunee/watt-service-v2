@@ -47,6 +47,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
         source = public_questions_path()
         dataset = {"name": "public", "path": source.name}
         prompt_version = prompt.version
+    # 데이터 설정: 생성기 출력은 config, 봉인 세트 빌더(sealed_newframes_v1)는 맨 위 seed만 둔다
+    data_config = summary.get("config") or {"seed": summary["seed"]}
     if args.limit:
         items = items[: args.limit]
     dataset["n"] = len(items)
@@ -66,8 +68,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
         "thinking": thinking,  # summary.json render.thinking
         "chat_template_kwargs": client.chat_template_kwargs,  # 요청마다 보낸 값 그대로
         "prompt_version": prompt_version,
-        "seed": summary["config"]["seed"],
-        "dataset": {**dataset, "data_config": summary["config"]},
+        "seed": data_config["seed"],
+        "dataset": {**dataset, "data_config": data_config},
     }
     progress = lambda done, total: print(f"\r{done}/{total}", end="", file=sys.stderr, flush=True)
     result = run(items, client, tools, Normalizer(tools, vocab.facility_infos()), meta=meta, progress=progress)
@@ -85,7 +87,8 @@ def _write_and_print(result: dict, out: Path) -> None:
     out.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     head = {k: result[k] for k in ("label", "model", "prompt_version", "chat_template_kwargs")}
     overall = {name: metrics["overall"] for name, metrics in result["metrics"].items()}  # strict·lenient
-    print(json.dumps(head | overall, ensure_ascii=False))
+    usage = {k: result["usage"][k] for k in ("per_item_mean", "served_models")} if "usage" in result else {}
+    print(json.dumps(head | overall | usage, ensure_ascii=False))
 
 
 def _cmd_rescore(args: argparse.Namespace) -> int:
