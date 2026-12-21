@@ -60,20 +60,36 @@ flowchart LR
 
 ### 질문 하나에 답하는 그래프 (`watt_ai.agent`)
 
+```mermaid
+flowchart LR
+    S([시작]) --> plan
+    plan -->|도구 계획| execute
+    plan -->|계획 못 냄| rules["rules<br/>예비 경로"]
+    execute -->|검사에서 지적, 재계획| plan
+    execute -->|예비 경로로| rules
+    execute --> follow_up
+    rules --> compose
+    follow_up --> compose
+    compose --> validate
+    validate --> detail["detail<br/>상세 설명"]
+    detail --> E([끝])
 ```
-시작 → plan → execute → follow_up → compose → validate → detail → 끝
-         │ ↖재계획┘ │                  ↑
-         └───→ rules(예비 경로) ────────┘
-```
+
+`execute`·`rules`·`compose`·`validate`는 실패하면 바로 끝납니다.
 
 - 노드 하나가 파일 하나입니다. 실패는 예외로 던지지 않고 상태에 적어, 어떤 시도가 왜 실패했는지 기록이 남습니다.
 - LLM 호출은 `ChatOpenAI`(OpenAI 호환 서버면 무엇이든)로 하고, 자동 재전송·`OPENAI_*` 환경변수 읽기는 막았습니다. 접속정보는 `LLM_*` 환경변수로만 받습니다.
 
 ### 대화 그래프 (`watt_ai.agent.dialogue`)
 
-```
-START → understand ─되묻기→ clarify → END
-             └─그 밖→ answer_turn → remember → END
+```mermaid
+flowchart LR
+    S([시작]) --> understand["understand<br/>턴 해석"]
+    understand -->|설비를 못 정함| clarify["clarify<br/>되묻기"]
+    understand -->|그 밖| answer_turn["answer_turn<br/>위 그래프로 답"]
+    answer_turn --> remember["remember<br/>상태 갱신"]
+    clarify --> E([끝])
+    remember --> E
 ```
 
 - `understand`가 이번 문장을 원문 그대로 / 주제 전환 / 물려받기 / 되묻기로 읽고(순수 함수 `core.dialogue`), `answer_turn`이 고쳐 쓴 질문을 위 그래프로 답합니다.
