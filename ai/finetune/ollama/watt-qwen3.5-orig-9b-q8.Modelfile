@@ -1,5 +1,5 @@
-# 태그: watt-qwen3.5-orig:9b-q8-ctx8192 — 원본 Qwen/Qwen3.5-9B를 LoRA와 같은 경로(merge.py 재저장 → convert_hf_to_gguf → llama-quantize)로 만든 기준선
-#   ollama create watt-qwen3.5-orig:9b-q8-ctx8192 -f ai/finetune/ollama/watt-qwen3.5-orig-9b-q8.Modelfile
+# 태그: watt-qwen3.5-orig:9b-q8-ctx8192-nb128 — 원본 Qwen/Qwen3.5-9B를 LoRA와 같은 경로(merge.py 재저장 → convert_hf_to_gguf → llama-quantize)로 만든 기준선
+#   ollama create watt-qwen3.5-orig:9b-q8-ctx8192-nb128 -f ai/finetune/ollama/watt-qwen3.5-orig-9b-q8.Modelfile
 # GGUF는 커밋하지 않는다(*.gguf gitignore). runpod_qwen35.sh gguf 단계 출력, sha256은 그 SHA256SUMS와 대조한다.
 # 렌더러·파서 = 학습 형식(2026-12-18 Ollama v0.40.11 소스와 맥 실측으로 확인):
 #   RENDERER qwen3.5 — 공식 chat template과 같은 틀(system 앞 도구 선언, think=false면 빈 <think> 블록).
@@ -16,3 +16,4 @@ PARAMETER temperature 1
 PARAMETER top_k 20
 PARAMETER top_p 0.95
 PARAMETER presence_penalty 0
+PARAMETER num_batch 128
