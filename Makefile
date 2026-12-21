@@ -187,7 +187,7 @@ report-backfill:
 # LLM 기본값은 주소만 빼고 compose 의 x-llm-env 와 같게 둔다. .env 는 읽지 않으니 바꿀 값은 셸에서 준다
 LLM_NO_THINKING = {"reasoning_effort": "none"}
 api:
-	LLM_BASE_URL=$${LLM_BASE_URL:-http://localhost:11434/v1} LLM_MODEL=$${LLM_MODEL:-qwen3.5:9b} \
+	LLM_BASE_URL=$${LLM_BASE_URL:-http://localhost:11434/v1} LLM_MODEL=$${LLM_MODEL:-watt-qwen3.5-lora:9b-q4km-ctx8192-nb128} \
 	LLM_EXTRA_BODY='$(or $(LLM_EXTRA_BODY),$(LLM_NO_THINKING))' \
 	$(UV) run --package watt-be uvicorn watt_be.app:app --reload
 
