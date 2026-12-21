@@ -1140,12 +1140,16 @@ bash ai/finetune/runpod_qwen35.sh setup     # 드라이버 CUDA·VRAM 확인, ve
 export PATH=$HOME/.local/bin:$PATH          # uv를 새로 깔았으면
 bash ai/finetune/runpod_qwen35.sh data      # 제공 데이터 sha256 → 학습 데이터 해시 4개 → rerender → 렌더 해시. 실패하면 이후 단계가 막힌다(기본 DATASET=e5, 1차 재현은 DATASET=e4v2, Q35-6)
 bash ai/finetune/runpod_qwen35.sh check     # 템플릿 50건 일치, max_seq(4736 또는 5120)
-bash ai/finetune/runpod_qwen35.sh smoke     # 8스텝 → "판정: 진행" 또는 "판정: 중단"(중단이면 terminate 후 다음 GPU). 경고 줄(빠른 경로 없음·가중치 미사용)이 있어도 멈춘다
+bash ai/finetune/runpod_qwen35.sh smoke     # 8스텝 → "판정: 진행" 또는 "판정: 중단"(중단이면 terminate 후 다음 GPU). 경고 줄(빠른 경로 없음·가중치 미사용)이 있어도 멈춘다. 전체 스텝은 렌더한 학습 파일 줄 수로 잡는다(e5 5,299 → 332스텝)
 bash ai/finetune/runpod_qwen35.sh train     # 1 epoch(nohup). 진행: tail -f out/q35/lora/train.log
 bash ai/finetune/runpod_qwen35.sh merge     # out/q35/merged_lora + out/q35/merged_orig(원본도 같은 merge.py 경로)
 bash ai/finetune/runpod_qwen35.sh gguf      # LoRA·원본 각각 bf16 GGUF(--no-mtp) → Q4_K_M·Q8_0, arch qwen35·EOS 248046·MTP 없음 확인
 bash ai/finetune/runpod_qwen35.sh export    # out/q35/export/ 목록과 SHA256SUMS.all
 ```
+
+- setup의 베이스 내려받기(`hf download`)가 xet 전송에서 멈출 수 있다(2026-12-21: 9.2GB에서 15분 넘게 디스크 쓰기 0). 그러면 `hf download`만 끊고
+  같은 명령을 `HF_HUB_DISABLE_XET=1`로 다시 돌린 뒤 setup 마지막 줄(import 확인)만 따로 실행한다. setup 전체를 다시 돌리지 않는다.
+- 끝나기를 기다리는 반복문에서 `pgrep -f`로 단계 이름을 찾지 않는다. 기다리는 명령줄 자신이 걸려 끝나지 않는다(2026-12-21 export 뒤 Pod 1.5시간 대기). `kill -0 <pid>`로 본다.
 
 `data` 단계는 2026-12-18 맥에서 두 프로필 모두 끝까지 돌려 통과를 확인했다(토크나이저만 둔 임시 WORK). 렌더 해시는 transformers 5.27.1 기준이다.
 
@@ -1161,13 +1165,15 @@ cp ~/watt-q35-export/*.gguf ai/finetune/ollama/
 ### Q35-4. 맥 Ollama 등록·평가
 
 ```bash
-D=ai/finetune/ollama
-for kind in lora orig; do for q in q4km q8; do
-  ollama create watt-qwen3.5-$kind:9b-$q-ctx8192 -f $D/watt-qwen3.5-$kind-9b-$q.Modelfile
+D=ai/finetune/ollama   # GGUF는 export의 watt-qwen3.5-lora-9b-*.gguf. 2차는 lora2 이름으로 하드링크해 둔다(1차 파일과 섞이지 않게)
+for kind in lora2 orig; do for q in q4km q8; do   # 1차 LoRA는 kind=lora
+  ollama create watt-qwen3.5-$kind:9b-$q-ctx8192-nb128 -f $D/watt-qwen3.5-$kind-9b-$q.Modelfile
 done; done
 ollama list | grep watt-qwen3.5-     # 공용 태그 qwen3.5:9b·qwen3.5:9b-q4_K_M은 건드리지 않는다(다른 프로젝트가 쓴다)
 ```
 
+- `num_batch 128`: Modelfile에 넣는다. Qwen3.5는 순환 상태라 프롬프트 끝에서 배치 크기만큼 앞으로만 되돌아갈 수 있어, 기본 512면 매 질문 500~700토큰을 다시 읽는다(1차 evalB 평균 9.13 → 5.88초, 답은 같음). 태그 이름 끝 `-nb128`.
+- Ollama는 등록할 때 GGUF를 자기 저장소로 복사한다. 등록과 `ollama list` 확인 뒤 내려받은 GGUF는 지워도 된다(sha256은 `SHA256SUMS.all`에 남는다).
 - 렌더러·파서: `RENDERER qwen3.5`·`PARSER qwen3.5`(학습 형식과 같다, Q35-1). thinking은 요청에서 끈다: `LLM_EXTRA_BODY='{"reasoning_effort": "none"}'`.
 - `presence_penalty 0`: 공식 태그 기본값 1.5와 다르다. 도구 호출은 `</parameter>` 같은 토큰을 되풀이하기 때문이다. LoRA·원본 태그는 같은 값을 쓴다.
 - 평가: `baseline-20261217`과 같은 명령으로 모델만 바꾼다. 원본 태그(`watt-qwen3.5-orig`)를 먼저 돌려, 공식 GGUF 태그(evalB 59.9%)와 비슷한지로 변환 경로를 확인한다.
@@ -1175,7 +1181,7 @@ ollama list | grep watt-qwen3.5-     # 공용 태그 qwen3.5:9b·qwen3.5:9b-q4_K
 
 ```bash
 export LLM_BASE_URL=http://localhost:11434/v1 LLM_TEMPERATURE=0 LLM_EXTRA_BODY='{"reasoning_effort": "none"}'
-LLM_MODEL=watt-qwen3.5-orig:9b-q4km-ctx8192 uv run python -m watt_ai.eval.plan_accuracy run --dataset synthetic \
+LLM_MODEL=watt-qwen3.5-orig:9b-q4km-ctx8192-nb128 uv run python -m watt_ai.eval.plan_accuracy run --dataset synthetic \
   --data out/finetune_e4v2_evalB --profile qwen3.5-9b-ollama --label q35-orig-q4km-evalB --limit 20 --out out/q35/orig-q4km-evalB-smoke.json
 # 접속·파서 확인(parse_sources.content가 0이어야 서버 파서가 호출을 읽은 것) 뒤 --limit을 빼고 전체, LoRA 태그도 같은 방식
 ```
@@ -1224,3 +1230,20 @@ uv run --all-packages python -m watt_ai.ext.finetune --out out/finetune_e5 --pro
 - **평가 해석:** 보강이 evalB·evalC의 홀드아웃 템플릿(`mix_two_periods`·`smp_peak`)과 별칭 홀드아웃 유형(`st_revenue`·`rf_item`)의 호출 모양을 학습에 넣는다. 이 유형의 evalB·evalC 점수는 깨끗한 일반화 근거가 아니다. 일반화는 새 문장 틀 봉인 세트와 함께 본다.
 - 학습 건수가 4,739건에서 5,299건으로 11.8% 늘어난다. Q35-2의 시간·비용 추정도 그만큼 늘려 본다.
 
+### Q35-7. 2차 학습 실행 기록 (2026-12-21, 데이터 e5)
+
+- Pod: L40S 48GB 1장 on-demand, $1.12/시간(GPU $1.09 + 디스크 $0.027), RAM 1.5TB, CUDA 13.2, `/workspace` 로컬 150GB. 커밋 `2e58c23`, `DATASET=e5`, 설정은 1차와 같다.
+- `data`: 제공 데이터·e5 해시 4개·렌더 해시 3개 모두 통과. `check`: 50건 일치, max_seq 4,736.
+- `smoke`(`GPU_PRICE=1.12`, 5,299건): 61.4초/스텝(처음 2스텝 컴파일 4분 33초 포함, 이후 약 36초) → 예상 5.66시간·$6.34, 최대 메모리 21.3/44.4GB(48%), 경고 줄 0 → 진행.
+- 학습: 332스텝, `train_runtime` 12,494초(3시간 28분, 36.1초/스텝), train_loss 0.00366, eval_loss 0.00198, 최대 메모리 22.3GB(50%).
+  1차 같은 GPU 종류는 27.8초/스텝이었다. Pod마다 30% 정도 차이가 난다.
+- 병합·GGUF·export: 9분. GGUF는 arch `qwen35`·EOS 248046·텐서 427개·MTP 없음 확인.
+
+| GGUF (b11845) | sha256 |
+|---|---|
+| LoRA 2차 Q4_K_M | `9b23d53b56a7ad9c3dab7f714adb8eccc07483647c2b371f79c48fb7de3b7a55` |
+| LoRA 2차 Q8_0 | `fcd2010dc0f52c05a416b238ed831c8555e77fde42f873e25b0ac333efcfb7e6` |
+| 원본 Q4_K_M | `f2760eae15a20122036e5820254ea9be1c4a21b491d24a109a28317eb916beda` (1차 b11845 재변환과 바이트까지 같음) |
+| 원본 Q8_0 | `080508a677dab416fefb76ad8edcfa725bdff0e8ae802f8b0e6c74cee501a07d` |
+
+- 맥 Ollama 0.40.11 태그: `watt-qwen3.5-lora2:9b-{q4km,q8}-ctx8192-nb128`, `watt-qwen3.5-orig:9b-{q4km,q8}-ctx8192-nb128`. LoRA 2차 두 태그는 적재·응답 확인만 했다(정확도는 맥 측정 단계에서).

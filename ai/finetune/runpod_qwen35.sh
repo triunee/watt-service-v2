@@ -130,7 +130,9 @@ step_smoke() {
   grep -E "falling back to its reference PyTorch|were not used|newly initialized" "$OUT/smoke.log" \
     && echo "경고 확인: 위 줄이 있으면 빠른 경로·가중치 로딩을 먼저 고친다" || true
   local rc=0
-  "$PY" ai/finetune/smoke_verdict.py "$OUT/smoke/manifest.json" --price "$GPU_PRICE" || rc=$?
+  # 학습 건수는 DATASET마다 다르다(e4v2 4,739 · e5 5,299). 렌더한 학습 파일 줄 수로 전체 스텝을 잡는다
+  "$PY" ai/finetune/smoke_verdict.py "$OUT/smoke/manifest.json" --price "$GPU_PRICE" \
+    --train-rows "$(wc -l < "$DATA/train.jsonl")" || rc=$?
   [ "$rc" -eq 3 ] && die "smoke 판정 중단 — export할 것 없이 Pod를 terminate하고 다음 GPU로(RUNBOOK Q35-3)"
   [ "$rc" -eq 0 ] || die "smoke 판정 실패(종료 코드 $rc)"
 }
