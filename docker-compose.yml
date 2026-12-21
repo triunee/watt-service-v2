@@ -11,10 +11,10 @@
 # 제공 데이터는 WATT_DATA_HOST_DIR(기본 ./data/provided)을 읽기 전용으로 마운트한다.
 
 # LLM 설정. api(시연 앱)와 llm-check가 같은 값을 받는다. 코드가 읽는 곳은 ai/src/watt_ai/agent/config.py 하나다.
-# 모델 기본값은 잠정이다. .env의 LLM_MODEL로 바꾼다.
+# 모델 기본값은 시연 서빙 모델(DEC-20261222-01)이다. .env의 LLM_MODEL로 바꾼다.
 x-llm-env: &llm-env
   LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
-  LLM_MODEL: ${LLM_MODEL:-qwen3.5:9b}
+  LLM_MODEL: ${LLM_MODEL:-watt-qwen3.5-lora:9b-q4km-ctx8192-nb128}
   LLM_API_KEY: ${LLM_API_KEY:-}
   LLM_TEMPERATURE: ${LLM_TEMPERATURE:-0}
   LLM_TIMEOUT_S: ${LLM_TIMEOUT_S:-}

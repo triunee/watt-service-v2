@@ -15,9 +15,9 @@
 | 리플레이 | 켬, 시작 기준일 **2025-10-01** → 공개 상한 2025-09-30, 알림 27건 | 5절 |
 | 서비스 적재 | `60b74f21…`(제공 데이터가 같으면 같은 값이 나온다) | 3절 |
 | 자동 주간 보고서 | 4건(2025-09-01·09-08·09-15·09-22 시작 주) | 8절 |
-| 질의 모델 | Ollama. 도구 계획 `watt-mistral-lora:12b-q4km-ctx8192` + 답 요약 서술 `watt-gemma4-e2b-g20`(GPU 20층), 계획기 `rule` | 1절 모델 만들기, 2절 `.env` |
+| 질의 모델 | Ollama. 도구 계획 `watt-qwen3.5-lora:9b-q4km-ctx8192-nb128`(Qwen3.5 9B 1차 LoRA, Q4_K_M, [DEC-20261222-01](../decisions/DEC-20261222-01-시연-서빙-모델-Qwen-1차-LoRA-Q4.md)). 상세 설명(`LLM_DETAIL_MODEL`)은 끔 | 1절 모델 만들기, 2절 `.env` |
 
-- 채점용(`run_batch.py`)은 같은 도구 계획 모델에 서술 없이 템플릿이다. 그쪽은 README를 따른다
+- PoC 때 구성(Mistral-Nemo 12B LoRA + gemma4 서술)은 `poc-final` 태그의 이 문서를 따른다
 
 ## 1. 준비
 
@@ -26,16 +26,17 @@
 | Docker + Compose v2 | `docker compose version` |
 | [uv](https://docs.astral.sh/uv/) | `uv --version` (Python 3.12는 uv가 맞춘다) |
 | GNU make | `make --version` |
-| Ollama + 확장용 모델 2개 | 아래 "모델 만들기". `ollama list`에 `watt-mistral-lora:12b-q4km-ctx8192`·`watt-gemma4-e2b-g20` |
-| GPU 8GB 이상 | 두 모델이 함께 올라가야 문항마다 모델을 바꿔 싣지 않는다(약 7.5GB) |
+| Ollama 0.40.11 이상 + 도구 계획 모델 | 아래 "모델 만들기". `ollama list`에 `watt-qwen3.5-lora:9b-q4km-ctx8192-nb128` |
+| GPU 메모리 6GB 이상 | 모델이 약 4.5GB를 쓴다(맥 M3 16GB 통합 메모리에서 100% GPU 확인) |
 | 제공 데이터 「교육생 PoC용 자료」 | 아래 확인 |
 | 비어 있는 포트(127.0.0.1) | 5432(DB)·8000(api)·8080(web)·9000·9001(MinIO). 쓰고 있으면 2절에서 `POSTGRES_PORT` 등을 바꾼다 |
 
-**모델 만들기:** [확장용 모델 올리기](확장용_모델_올리기.md) 3·4절을 그대로 한다. 요약하면
+**모델 만들기:** [`ai/finetune/RUNBOOK.md`](../../ai/finetune/RUNBOOK.md) Q35-4를 따른다. 요약하면
 
-- 도구 계획 `watt-mistral-lora:12b-q4km-ctx8192`: GGUF는 저장소에 없다. 팀 HF 비공개 저장소에서 받아(팀 토큰 필요) sha256 `5414b41083f996467460e778c15c351de25f899f99e283d3b1f9b1c6beda7e57`을 확인하고 `ollama create … -f ai/finetune/ollama/watt-mistral-lora.Modelfile`. 다시 만든 태그는 `ollama list` ID가 팀 노트북과 다를 수 있다(같은 모델인지는 sha256으로)
-- 서술 `watt-gemma4-e2b-g20`: `ollama pull gemma4:e2b` → `ollama create watt-gemma4-e2b-g20 -f ai/finetune/ollama/watt-gemma4-e2b-g20.Modelfile`(ID `93492bd1fff4`)
-- 확인: 가이드 4절대로 두 모델을 불러 `ollama ps`에 둘 다 보이는지(mistral LoRA `31%/69% CPU/GPU`, e2b `100% GPU`). 한쪽만 보이면 VRAM이 모자란 것(가이드 9절)
+- GGUF는 저장소에 없다(`*.gguf` gitignore). `watt-qwen3.5-lora-9b-q4km.gguf`(llama.cpp b11845 변환, sha256 `ba1f76d613992eacd0130922bb2973f3630ce49e65fe9e4c27cd929a7206c833`)를 `ai/finetune/ollama/`에 두고
+  `ollama create watt-qwen3.5-lora:9b-q4km-ctx8192-nb128 -f ai/finetune/ollama/watt-qwen3.5-lora-9b-q4km.Modelfile`
+- 확인: `ollama show watt-qwen3.5-lora:9b-q4km-ctx8192-nb128 --modelfile`의 `FROM` blob이 위 sha256이고, `RENDERER qwen3.5`·`PARSER qwen3.5`·`num_batch 128`·`presence_penalty 0`이 보여야 한다
+- thinking은 요청에서 끈다. `.env`의 `LLM_EXTRA_BODY`를 비워 두면 기본값(`{"reasoning_effort": "none"}`)이 들어간다
 
 - **Linux에서 Ollama를 쓸 때:** Ollama 기본 주소는 `127.0.0.1:11434`라 컨테이너(api)가 닿지 못한다. `OLLAMA_HOST=0.0.0.0:11434`로 띄운다(systemd면 `sudo systemctl edit ollama`에 `Environment="OLLAMA_HOST=0.0.0.0:11434"` 뒤 재시작). Docker Desktop(macOS·Windows)은 그대로 된다
 - **macOS:** `make smoke`가 bash 4 이상을 쓴다(기본 bash 3.2는 6절에서 실패). `brew install bash`
@@ -76,7 +77,7 @@ vals = {**pw,
         "WATT_SESSION_SECRET": secrets.token_hex(32),
         "WATT_AUTH_MODE": "session",
         "WATT_REPLAY_MODE": "off",
-        "LLM_MODEL": "watt-mistral-lora:12b-q4km-ctx8192",
+        "LLM_MODEL": "watt-qwen3.5-lora:9b-q4km-ctx8192-nb128",
         "LLM_DETAIL_MODEL": "",
         "WATT_REPLAY_DATABASE_URL":
             f"postgresql://watt_replay:{pw['WATT_REPLAY_DB_PASSWORD']}@localhost:{port}/{db}"}
@@ -202,7 +203,7 @@ make up
 make ext-check
 ```
 
-- `status: ok`, `auth_mode: session`, `db`·`users` ok. `llm`은 `model: watt-mistral-lora:12b-q4km-ctx8192`이고 컨테이너에서 Ollama에 닿으면 ok(1절 Linux 주의)
+- `status: ok`, `auth_mode: session`, `db`·`users` ok. `llm`은 `model: watt-qwen3.5-lora:9b-q4km-ctx8192-nb128`이고 컨테이너에서 Ollama에 닿으면 ok(1절 Linux 주의)
 - 상세 설명 모델을 켰으면 api에 들어갔는지: `docker compose --profile app exec api printenv LLM_DETAIL_MODEL`
 - api가 안 뜨고 `WATT_SESSION_SECRET이 비었거나 짧습니다`면 2절이 빠진 것
 
