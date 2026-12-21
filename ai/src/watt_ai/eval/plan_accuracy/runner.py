@@ -19,6 +19,7 @@ from .client import PlanClient
 from .normalize import Normalizer
 from .scoring import CRITERIA, CRITERIA_TEXT, PRIMARY, aggregate, score
 from .types import EvalItem, PlannedCall, Prediction
+from .usage import usage_summary
 
 SCHEMA = "plan_accuracy_run_v4"  # v3: also_accept·rescored, v4: confusion·by_argument·missed·arg_mismatch
 
@@ -85,6 +86,8 @@ def _sample_row(by_criterion: dict[str, Any]) -> dict[str, Any]:
             for flag in ("tool_match", "args_exact", "schema_valid")
         },
         "latency_s": round(s.prediction.latency_s, 3),
+        "usage": s.prediction.usage,
+        "served_model": s.prediction.served_model,
     }
 
 
@@ -97,6 +100,7 @@ def _result(rows: Sequence[dict[str, Any]], meta: dict[str, Any]) -> dict[str, A
         "normalization": {"version": normalize.VERSION, "rules": list(normalize.RULES)},
         "criteria": {"primary": PRIMARY, **CRITERIA_TEXT},
         "metrics": {name: aggregate([row[name] for row in rows]) for name in CRITERIA},
+        "usage": usage_summary([row["lenient"].prediction for row in rows]),
         "samples": [_sample_row(row) for row in rows],
     }
 
@@ -120,7 +124,17 @@ def run(
     return _result(rows, meta)
 
 
-_RESULT_KEYS = {"schema", "created_at", "git_commit", "normalization", "criteria", "metrics", "samples", "rescored"}
+_RESULT_KEYS = {
+    "schema",
+    "created_at",
+    "git_commit",
+    "normalization",
+    "criteria",
+    "metrics",
+    "usage",
+    "samples",
+    "rescored",
+}
 
 
 def rescore(
@@ -149,7 +163,12 @@ def rescore(
             new = by_question[sample["question"]]
             item = EvalItem(item.index, "", item.question, new.expected, new.meta, new.alternatives)
         prediction = Prediction(
-            plans(sample["predicted"]), sample["latency_s"], sample["parse_source"], sample["error"]
+            plans(sample["predicted"]),
+            sample["latency_s"],
+            sample["parse_source"],
+            sample["error"],
+            usage=sample.get("usage"),  # 이전 run에는 없다
+            served_model=sample.get("served_model"),
         )
         rows.append({name: score(item, prediction, normalizer, name) for name in CRITERIA})
     meta = {k: v for k, v in previous.items() if k not in _RESULT_KEYS}

@@ -93,3 +93,17 @@ def test_run_then_report(tmp_path, monkeypatch, endpoint, capsys):
     capsys.readouterr()
     assert cli.main(["report", str(out), str(out), "--out", str(tmp_path / "cmp.md")]) == 0
     assert "## 비교: rollout" in capsys.readouterr().out
+
+
+def test_model_agent_with_openai_profile_sends_no_template_kwargs(tmp_path, monkeypatch, endpoint):
+    """상용 API 프로필로도 멀티턴 모델 단독 평가가 돈다(요청에 chat_template_kwargs가 없다)."""
+    monkeypatch.setattr(generator, "load_vocabulary", _vocab)
+    monkeypatch.setattr(generator, "_public_records", list)
+    monkeypatch.setattr(cli, "load_vocabulary", _vocab)
+    data, out = tmp_path / "mt", tmp_path / "run.json"
+    assert generator.main(["--out", str(data), "--per-type", "1", "--seed", "3"]) == 0
+    argv = ["run", "--data", str(data), "--profile", "openai-api", "--label", "api", "--limit", "2", "--out", str(out)]
+    assert cli.main(argv) == 0
+    result = json.loads(out.read_text(encoding="utf-8"))
+    assert result["profile"] == "openai-api" and result["chat_template_kwargs"] == {}
+    assert _Server.received and all("chat_template_kwargs" not in body for body in _Server.received)

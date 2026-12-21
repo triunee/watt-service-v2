@@ -19,6 +19,8 @@ class Prediction:
     parse_source: str  # "tool_calls" | "content"(서버 파서가 못 읽어 본문에서 찾음) | "none" | "invalid" | "error"
     error: str | None = None
     content: str = ""
+    usage: dict[str, int] | None = None  # 응답 usage(입력·출력·캐시 토큰). 서버가 주지 않으면 None
+    served_model: str | None = None  # 응답 model(실제로 답한 스냅샷 이름)
 
 
 @dataclass(frozen=True)
