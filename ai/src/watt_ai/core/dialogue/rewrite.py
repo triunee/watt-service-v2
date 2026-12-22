@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
 
@@ -13,11 +15,12 @@ from watt_data.query.selection import Period
 
 from .periods import month_end
 from .slots import Slots
-from .vocab import SHAPE_WORDS
+from .vocab import FACILITY_REFERENCE, REFERENCE_PARTICLE, SHAPE_WORDS
 
 ALL_FACILITIES = "전체 설비"
 _COUNT = {2: "두", 3: "세"}
 _UNREGISTERED = "미등재"
+_REFERENCE = re.compile(f"(?:{FACILITY_REFERENCE.pattern}){REFERENCE_PARTICLE}\\s*")
 
 
 def display_names(rows: Iterable[Mapping[str, str | None]]) -> dict[str, str]:
@@ -52,17 +55,35 @@ def question(slots: Slots, names: Mapping[str, str]) -> str:
 
 def interpretation(slots: Slots, names: Mapping[str, str]) -> str:
     """해석 표시. 예: `보령 #2 태양광 · 2024년 5월 · 발전량 합계 기준으로 이해했습니다.`"""
-    parts = [_facility_text(slots, names), _periods_text(slots.periods), _what(slots)]
-    return " · ".join(p for p in parts if p) + " 기준으로 이해했습니다."
+    return _understood(_facility_text(slots, names), slots)
+
+
+def pointed_question(slots: Slots, names: Mapping[str, str]) -> str:
+    """되물은 첫 질문의 지시어를 고른 설비로 바꾼 원문. 예: `거기 5월 발전량은요?` → `보령 #1 태양광 5월 발전량은요?`
+    칸에서 다시 쓰지 않는다: 앞 상태가 없으면 연도 없는 달·조건처럼 칸으로 못 읽은 말이 조용히 빠진다."""
+    named = _REFERENCE.sub(lambda _: _facility_names(slots, names) + " ", unicodedata.normalize("NFKC", slots.asked))
+    return re.sub(r"\s+(?=[?!.,]|$)", "", named)
+
+
+def pointed_interpretation(slots: Slots, names: Mapping[str, str]) -> str:
+    """`pointed_question`의 해석 표시. 지표를 못 읽었어도 고른 설비는 보인다."""
+    return _understood(_facility_names(slots, names), slots)
 
 
 def facility_label(facility_id: str, names: Mapping[str, str]) -> str:
     return names.get(facility_id, facility_id)
 
 
+def _understood(facility: str, slots: Slots) -> str:
+    parts = [facility, _periods_text(slots.periods), _what(slots)]
+    return " · ".join(p for p in parts if p) + " 기준으로 이해했습니다."
+
+
 def _facility_text(slots: Slots, names: Mapping[str, str]) -> str:
-    if not slots.facility_topic:
-        return ""
+    return _facility_names(slots, names) if slots.facility_topic else ""
+
+
+def _facility_names(slots: Slots, names: Mapping[str, str]) -> str:
     if not slots.facility_ids:
         return ALL_FACILITIES
     return ", ".join(facility_label(f, names) for f in slots.facility_ids)
