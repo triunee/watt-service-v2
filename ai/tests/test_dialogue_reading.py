@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -80,8 +81,94 @@ def test_out_of_scope_or_unread_goes_through_unchanged(text):
     assert (r.kind, r.question, r.slots) == (PASS_THROUGH, text, None)
 
 
-def test_no_previous_state_goes_through():
-    assert turn("#2 쪽은요", state=None).kind == PASS_THROUGH
+@pytest.mark.parametrize(
+    "text",
+    [
+        "#2 쪽은요",
+        "가나 #1 태양광 발전량은요",  # 설비를 직접 말함
+        "발전량은요",  # 지시어 없음
+        "2024년 5월 이용률 알려줘",
+        "거기 REC 가격은요",  # 범위 밖
+        "거기 SMP는요",  # 설비와 무관한 지표
+        "그곳 일사량은요",
+        "거기 7호기 발전량은요",  # 없는 호기: 안쪽 그래프가 거부한다
+        "이용률이 가장 높은 설비와 그 설비의 발전량은",  # 같은 문장 안에 가리킬 설비가 있음
+        "가나 #1 태양광 발전량과 그 설비 이용률은",
+    ],
+)
+def test_first_question_goes_through_unchanged(text):
+    r = turn(text, state=None)
+    assert (r.kind, r.question, r.slots) == (PASS_THROUGH, text, None)
+
+
+@pytest.mark.parametrize(
+    "text, slots",
+    [
+        ("거기 발전량은요?", Slots((), (), ("발전량",))),
+        ("그 설비 이용률은?", Slots((), (), ("이용률",))),
+        ("해당 발전소 2024년 5월 발전량 합계는요", Slots((), (MAY,), ("발전량",), ("sum",))),
+        ("거기는요?", Slots()),
+    ],
+)
+def test_first_question_pointing_at_nothing_asks_back(text, slots):
+    r = turn(text, state=None)
+    assert r.kind == CLARIFY and r.question == ""
+    assert r.slots == replace(slots, asked=text)
+    assert r.options == turn("거기 발전량은요", MARKET).options
+
+
+@pytest.mark.parametrize(
+    "text, question, understood, inherited",
+    [
+        ("거기 발전량은요?", "가나 #1 태양광 발전량은요?", "가나 #1 태양광 · 발전량", ("metric",)),
+        ("거기는 2024년 5월은요?", "가나 #1 태양광 2024년 5월은요?", "가나 #1 태양광 · 2024년 5월", ("period",)),
+        ("거기 5월 발전량은요?", "가나 #1 태양광 5월 발전량은요?", "가나 #1 태양광 · 발전량", ("metric",)),
+        ("그 설비의 용량은?", "가나 #1 태양광 용량은?", "가나 #1 태양광", ()),
+        ("거기는요?", "가나 #1 태양광?", "가나 #1 태양광", ()),
+        ("거기발전량은", "가나 #1 태양광 발전량은", "가나 #1 태양광 · 발전량", ("metric",)),
+    ],
+)
+def test_choice_after_first_ask_puts_the_facility_in_the_original_words(text, question, understood, inherited):
+    pending = turn(text, state=None).slots
+    r = turn("가나 #1 태양광", None, pending)
+    assert (r.kind, r.question, r.inherited) == (INHERIT, question, inherited)
+    assert r.slots.facility_ids == ("GA-PV01",) and r.slots.asked == ""
+    assert r.interpretation == f"{understood} 기준으로 이해했습니다."
+
+
+def test_every_option_after_first_ask_is_answerable():
+    asked = turn("거기 발전량은요?", state=None)
+    for option in asked.options:
+        r = turn(option.reply, None, asked.slots)
+        assert r.kind == INHERIT and r.question.endswith(" 발전량은요?") and "거기" not in r.question
+    assert turn("전체 설비", None, asked.slots).question == "전체 설비 발전량은요?"
+
+
+def test_choice_with_more_words_after_first_ask_merges_them():
+    pending = turn("거기 발전량은요?", state=None).slots
+    r = turn("가나 #1 태양광 2024년 5월이요", None, pending)
+    assert r.kind == INHERIT and r.question == "가나 #1 태양광 2024년 5월 발전량 알려 주세요"
+    r = turn("가나 #1 태양광 이용률은요", None, pending)
+    assert (r.kind, r.question) == (PASS_THROUGH, "가나 #1 태양광 이용률은요")  # 이을 칸이 없는 새 질문
+
+
+def test_answer_without_a_facility_after_first_ask_asks_again_with_what_was_said():
+    pending = turn("거기 발전량은요?", state=None).slots
+    again = turn("2024년 5월이요", None, pending)
+    assert again.kind == CLARIFY and again.slots == Slots((), (MAY,), ("발전량",))
+    assert turn("가나 #1 태양광", None, again.slots).question == "가나 #1 태양광 2024년 5월 발전량 알려 주세요"
+    assert turn("거기요", None, pending).slots == pending
+
+
+def test_new_question_after_first_ask_is_not_asked_again():
+    pending = turn("거기 발전량은요?", state=None).slots
+    for text in ("2024년 5월 발전량 알려줘", "SMP는요", "REC 가격은요", "가나 #1 태양광 REC 가격은요"):
+        assert turn(text, None, pending).question == text
+
+
+def test_out_of_scope_words_with_a_facility_are_not_a_choice():
+    pending = turn("거기 발전량은요", MARKET).slots
+    assert turn("가나 #1 태양광 REC 가격은요", MARKET, pending).kind == PASS_THROUGH
 
 
 def test_reference_without_facility_in_market_topic_asks_back():
