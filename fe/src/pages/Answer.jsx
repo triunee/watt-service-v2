@@ -1,10 +1,11 @@
-import { ChevronRight, MessagesSquare } from "lucide-react";
+import { ChevronRight, MessagesSquare, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useOutletContext, useSearchParams } from "react-router-dom";
 
 import FollowUp from "../components/FollowUp.jsx";
 import QuestionCard from "../components/QuestionCard.jsx";
 import { carryFrom } from "../lib/answerParts.js";
+import { breakLabel, followUps } from "../lib/conversation.js";
 import { DATA_MAX, EMPTY_CONDITION } from "../lib/facilities.js";
 import { useScopeSync } from "../lib/hooks.js";
 import { isVerified } from "../lib/labels.js";
@@ -15,10 +16,11 @@ import { isVerified } from "../lib/labels.js";
 // 질문 답은 채점 경로 코드가 제공 데이터 전체를 읽는다 → 기준을 늘 보인다.
 // 이어 묻기는 대화 API로 보낸다: 앞 턴의 설비·기간·지표는 서버가 이어받고 해석 표시 줄로 알린다(조건 칩은 비워 둔다).
 // 조건 칩을 직접 고르면 그 질문은 예전처럼 한 질문(scope)으로 보내고 대화는 끝난다(다음 이어 묻기는 새 대화).
+// "새 대화"를 누르면 지금 대화 ID 를 비운다(다음 질문이 새 대화). 이어지지 않는 카드 사이에는 구분선을 긋는다.
 // 지금 대화 ID 는 주소 ?c= 에 남기고, 새로고침하면 GET /conversations/{id} 로 턴을 되살린다(?q= 는 대화 밖 답만).
 const KEEP_IN_URL = 10;
 
-export default function Answer({ cards, convo, scope, onScope, onAsk, onScrap, onRestore, onResume }) {
+export default function Answer({ cards, convo, scope, onScope, onAsk, onScrap, onRestore, onResume, onNewConvo }) {
   const basis = useOutletContext();
   const { facilities } = useScopeSync(basis, scope, onScope);
   const ordered = useMemo(() => [...cards].reverse(), [cards]);
@@ -71,8 +73,9 @@ export default function Answer({ cards, convo, scope, onScope, onAsk, onScrap, o
   // 대화 턴이 처리 중이면 이어 묻기·선택지를 막는다(같은 대화에 두 턴을 보내면 be 가 409 turn_in_progress)
   const waiting = cards.some((c) => c.kind === "answer" && c.status === "pending");
 
-  // 새 질문 카드가 생기면 그 카드로 내려간다(결과가 먼저 보이게)
-  useEffect(() => { latestRef.current?.scrollIntoView({ block: "start" }); }, [ordered.length]);
+  // 새 질문 카드가 생기거나 그 답이 오면 카드 맨 위로 맞춘다. 답이 올 때도 맞추지 않으면 브라우저가 아래 입력창 위치를 지키느라
+  // (scroll anchoring) 길어진 답이 화면 위로 밀려나 근거·그래프만 보인다
+  useEffect(() => { latestRef.current?.scrollIntoView({ block: "start" }); }, [ordered.length, latest?.status]);
 
   async function submit() {
     const question = text.trim();
@@ -81,6 +84,12 @@ export default function Answer({ cards, convo, scope, onScope, onAsk, onScrap, o
     const result = await onAsk(question, has ? { scope: { facilityIds: cond.units, start: cond.period?.start ?? null, end: cond.period?.end ?? null } } : follow);
     if (has) setCond(EMPTY_CONDITION);
     if (result?.state === "failed") setText((t) => t || question); // 실패하면 이전 답과 입력을 그대로 둔다
+  }
+
+  function startNew() {
+    onNewConvo();
+    setCond(EMPTY_CONDITION);
+    input.current?.focus();
   }
 
   function reask(card) {
@@ -95,7 +104,10 @@ export default function Answer({ cards, convo, scope, onScope, onAsk, onScrap, o
     <div className="w-page w-page--narrow qa-page">
       <header className="qa-head">
         <p className="qa-crumb"><Link to="/">질문하기</Link><ChevronRight size={14} aria-hidden="true" /><span>질문과 근거</span></p>
-        <h1><MessagesSquare size={28} aria-hidden="true" /> 질문과 근거</h1>
+        <div className="qa-head__row">
+          <h1><MessagesSquare size={28} aria-hidden="true" /> 질문과 근거</h1>
+          {convo && <button type="button" className="h-btn h-btn--plain" onClick={startNew}><Plus size={16} aria-hidden="true" /> 새 대화</button>}
+        </div>
       </header>
 
       {restoring === "loading" && <p className="h-muted" role="status">이전 답을 불러오는 중이에요…</p>}
@@ -104,8 +116,9 @@ export default function Answer({ cards, convo, scope, onScope, onAsk, onScrap, o
       {ordered.length === 0 && restoring !== "loading" && (
         <section className="qa-card"><p className="w-empty">아직 질문이 없어요. 아래에서 질문하거나 <Link to="/" className="h-link">홈</Link>의 자주 하는 질문으로 시작해 보세요.</p></section>
       )}
-      {ordered.map((card) => (
+      {ordered.map((card, i) => (
         <div key={card.id} ref={card === latest ? latestRef : undefined} className="qa-item">
+          <BreakLine text={breakLabel(ordered[i - 1], card)} />
           <QuestionCard card={card} collapsed={card !== latest && !opened.includes(card.id)}
             onExpand={() => setOpened((ids) => [...ids, card.id])} onScrap={onScrap} onReask={reask} onAlternative={(alt) => onAsk(alt, follow)}
             onOption={card === latest && card.conversationId === convo && !waiting ? (reply) => onAsk(reply, follow) : undefined}
@@ -113,9 +126,14 @@ export default function Answer({ cards, convo, scope, onScope, onAsk, onScrap, o
         </div>
       ))}
 
-      <FollowUp ref={input} first={ordered.length === 0} waiting={waiting} facilities={facilities} cond={cond} onCond={setCond}
+      <FollowUp ref={input} first={ordered.length === 0} fresh={!convo} waiting={waiting} facilities={facilities} cond={cond} onCond={setCond}
         candidates={carry.periods} publicUntil={basis.publicUntil} dataUntil={dataUntil}
-        text={text} onText={setText} onSubmit={submit} onNew={() => { setCond(EMPTY_CONDITION); setText(""); input.current?.focus(); }} />
+        suggestions={waiting ? [] : followUps(latest, convo)} onSuggest={(q) => onAsk(q, follow)}
+        text={text} onText={setText} onSubmit={submit} onNewConvo={convo ? startNew : undefined} />
     </div>
   );
+}
+
+function BreakLine({ text }) {
+  return text ? <p className="qa-break"><span>{text}</span></p> : null;
 }

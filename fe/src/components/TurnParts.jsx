@@ -4,13 +4,13 @@ import { highlightParts } from "../lib/answerParts.js";
 
 // 대화(멀티턴) 턴 조각. 문장은 be 가 준 그대로 보이고 화면은 숫자를 만들지 않는다.
 
-// 해석 표시 줄(be interpretation): 이어 묻기를 코드가 어떻게 읽었는지. 앞 대화에서 이어받지 않은 턴은 null 이라 그리지 않는다
+// 해석 표시 줄(be interpretation): 이어 묻기를 코드가 어떤 조건으로 읽었는지. 앞 대화에서 이어받지 않은 턴은 null 이라 그리지 않는다
 export function TurnNote({ text }) {
   if (!text) return null;
   return (
     <p className="qa-turnnote">
       <CornerDownRight size={15} aria-hidden="true" />
-      <span><b>해석</b> {text}</span>
+      <span><b>이어받은 조건</b> {text}</span>
     </p>
   );
 }

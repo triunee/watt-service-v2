@@ -267,3 +267,26 @@
 .al-limits { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 2px; font-size: var(--fs-caption); color: var(--w-text-muted); }
 @media (max-width: 1000px) { .al-cols { grid-template-columns: 90px minmax(0, 1fr) minmax(0, 1fr) 110px; } .al-cols > :nth-child(4), .al-cols > :nth-child(6) { display: none; } }
 @media (max-width: 720px) { .w-fgroup { padding: 0; } .al-tabs { overflow-x: auto; } .al-vs { grid-template-columns: 1fr; } .w-stats, .al-keys { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; } .w-stats > div:nth-child(odd), .al-keys > div:nth-child(odd) { padding-left: 0; border-left: 0; } .al-limitcard { grid-template-columns: 1fr; } }
+
+/* 상세 검색(/questions) */
+.ds-back { display: inline-flex; align-items: center; gap: 4px; }
+.ds-units { min-width: 0; display: grid; gap: 10px; }
+.ds-units__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ds-units__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.ds-unit { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 8px 12px; border: 1px solid var(--w-line); border-radius: var(--w-radius-sm); cursor: pointer; }
+.ds-unit:has(input:checked) { border-color: var(--w-primary); background: var(--w-primary-soft-2); }
+.ds-unit input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--w-primary); }
+.ds-unit span { min-width: 0; display: grid; line-height: 1.4; }
+.ds-unit strong { font-size: var(--fs-label); font-weight: 600; }
+.ds-unit small { font-size: var(--fs-caption); color: var(--w-text-muted); overflow-wrap: anywhere; }
+.ds-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; }
+.ds-field { display: grid; gap: 8px; min-width: 0; align-content: start; }
+.ds-field .w-select { width: 100%; height: 38px; }
+.ds-label { font-size: var(--fs-label); font-weight: 600; color: var(--w-text); }
+.ds-label small { margin-left: 6px; font-size: var(--fs-caption); font-weight: var(--fw-regular); color: var(--w-text-muted); }
+@media (max-width: 767px) {
+  .ds-units__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ds-unit { padding: 8px 10px; gap: 8px; }
+  .ds-row { grid-template-columns: minmax(0, 1fr); }
+  .ds-field .h-select { width: 100%; }
+}

@@ -2,7 +2,7 @@ import { Bookmark, ChevronDown, Code2, Ellipsis, FileSearch, MessageSquareText, 
 import { useCallback, useState } from "react";
 import { Link } from "react-router-dom";
 
-import { AnswerText, EvidencePanel, ResultPanel } from "./AnswerParts.jsx";
+import { AnswerText, EvidencePanel, ResultPanel, SourceLine } from "./AnswerParts.jsx";
 import BottomSheet from "./BottomSheet.jsx";
 import ChartView from "./ChartView.jsx";
 import { FailedChip, FailedNote } from "./FailedNote.jsx";
@@ -10,14 +10,14 @@ import SolarMotion from "./SolarMotion.jsx";
 import { ClarifyBody, ConvoActions, DetailText, TurnNote } from "./TurnParts.jsx";
 import { AnswerChip } from "./WChips.jsx";
 import { useElapsed } from "../lib/hooks.js";
-import { figureFacilities, figurePeriods, resultView } from "../lib/answerParts.js";
+import { figureFacilities, figurePeriods, resultView, splitAnswer } from "../lib/answerParts.js";
 import { CAVEAT_LABEL, STATUS_LABEL, failedLabel, formatFigure, formatPeriod, isVerified, metaText } from "../lib/labels.js";
 import { useIsMobile } from "../lib/mobile.js";
 
-// 휴대폰 화면: 근거와 한계 · 결과 상세를 접어 둔다(데이터 한계는 답 카드에 늘 보인다). 기본은 접힘
+// 근거와 한계 · 결과 상세를 접어 둔다(근거 한 줄·데이터 한계는 답 카드에 늘 보인다). 기본은 접힘
 function Fold({ title, sub, children }) {
   return (
-    <details className="m-fold">
+    <details className="m-fold qa-fold">
       <summary><span>{title}</span>{sub && <small>{sub}</small>}<ChevronDown size={18} aria-hidden="true" /></summary>
       {children}
     </details>
@@ -78,21 +78,23 @@ function MobileScope({ answer }) {
   );
 }
 
-// 접힌 이전 질문 한 줄. 누르면 다시 펼친다
+// 접힌 이전 질문: 질문 + 답의 결과 문장(요약 그대로) 한 줄. 누르면 다시 펼친다
 function Folded({ card, onExpand }) {
   const label = card.status === "done" && card.answer ? STATUS_LABEL[card.answer.status]?.label : card.status === "pending" ? "만드는 중"
     : card.status === "clarification" ? "되묻기" : card.status === "failed" ? failedLabel(card) : "검증 차단";
+  const short = card.status === "clarification" ? card.clarification
+    : card.status === "done" && isVerified(card.answer) ? splitAnswer(card.answer.answer_summary).main || card.answer.answer_summary : null;
   return (
     <button type="button" className="qa-folded" onClick={onExpand} aria-expanded="false">
       <MessagesSquare size={16} aria-hidden="true" />
-      <span className="qa-folded__q">{card.question}</span>
+      <span className="qa-folded__q"><span>{card.question}</span>{short && <small>{short}</small>}</span>
       <span className="qa-folded__state">{label}</span>
       <ChevronDown size={16} aria-hidden="true" />
     </button>
   );
 }
 
-// 질문 1건: 질문·답변 카드 → (검증을 통과한 답만) 근거와 한계 · 결과 상세 → 그래프.
+// 질문 1건: 질문 말풍선 → 답변 카드(요약 → 근거 한 줄 → 데이터 한계 → 상세 설명 → 그래프 → 접힌 근거와 한계·결과 상세).
 // 검증을 통과하지 못한 답은 그리지 않고 차단 카드로 보인다(07 원칙 ③). 시각은 서버 기록이 응답에 없어 표시하지 않는다.
 // 대화 턴: 해석 표시 줄(turnNote) → 요약 → 데이터 한계 → 상세 설명. 되묻기 턴은 선택지 버튼(onOption, 최신 턴만), 대화 오류는 새 대화·한 질문 버튼(onRetry)
 export default function QuestionCard({ card, collapsed, onExpand, onScrap, onReask, onAlternative, onOption, onRetry }) {
@@ -119,17 +121,12 @@ export default function QuestionCard({ card, collapsed, onExpand, onScrap, onRea
       {a && <button type="button" className="h-btn h-btn--plain" aria-expanded={json} onClick={act(() => setJson(!json))}><Code2 size={16} aria-hidden="true" /> JSON {json ? "닫기" : "보기"}</button>}
     </>
   );
-  const panels = a && (mobile ? (
+  const panels = a && (
     <>
       <Fold title="근거와 한계" sub={caveats.length ? `데이터 한계 ${caveats.length}` : null}><EvidencePanel answer={a} /></Fold>
       <Fold title="결과 상세" sub={`수치 ${(a.figures ?? []).length}개`}><ResultPanel answer={a} /></Fold>
     </>
-  ) : (
-    <div className="qa-grid">
-      <EvidencePanel answer={a} />
-      <ResultPanel answer={a} />
-    </div>
-  ));
+  );
 
   const meta = a ? metaText(a.meta) || took : [took, card.status === "blocked" ? `재시도 ${card.retryCount ?? 2}회` : null].filter(Boolean).join(" · ");
   if (mobile) {
@@ -179,14 +176,8 @@ export default function QuestionCard({ card, collapsed, onExpand, onScrap, onRea
 
   return (
     <article className="qa-thread" aria-label={card.question}>
+      <p className="qa-bubble">{card.question}</p>
       <section className="qa-card">
-        <div className="qa-row">
-          <span className="qa-avatar qa-avatar--q" aria-hidden="true"><MessagesSquare size={16} /></span>
-          <span className="qa-row__label">질문</span>
-          <ScopeChips scope={a ? card.answerScope : null} />
-        </div>
-        <p className="qa-question">{card.question}</p>
-        <hr className="qa-divider" />
         <div className="qa-row">
           <span className="qa-avatar qa-avatar--a" aria-hidden="true">A</span>
           <span className="qa-row__label qa-row__label--a">답변</span>
@@ -194,18 +185,20 @@ export default function QuestionCard({ card, collapsed, onExpand, onScrap, onRea
           {card.status === "blocked" && <span className="w-chip w-chip--blocked">검증 차단</span>}
           {card.status === "failed" && <FailedChip card={card} />}
           {card.status === "clarification" && <span className="w-chip w-chip--partial">되묻기</span>}
+          {card.status !== "clarification" && <TurnNote text={card.turnNote} />}
+          <ScopeChips scope={a ? card.answerScope : null} />
         </div>
 
         {card.status === "pending" && <Pending startedAt={card.startedAt} />}
         {card.status === "failed" && <FailedNote card={card} />}
         {card.status === "clarification" && <ClarifyBody card={card} onOption={onOption} />}
-        {card.status !== "clarification" && <TurnNote text={card.turnNote} />}
         {(card.status === "blocked" || (card.status === "done" && !a)) && (
           <p className="qa-answer__note">근거로 확인되지 않은 수치는 내보내지 않아요.{card.reason ? ` 막힌 이유 · ${card.reason}` : ""}</p>
         )}
         {a && (
           <>
             <AnswerText text={a.answer_summary} figures={a.figures ?? []} />
+            <SourceLine answer={a} />
             {caveats.map((c) => (
               <p key={c} className="qa-answer__note">{c === "ESTIMATED_SETTLEMENT" && <i className="w-tag">추정</i>} {CAVEAT_LABEL[c]?.text ?? CAVEAT_LABEL[c]?.label ?? c}</p>
             ))}
@@ -217,20 +210,17 @@ export default function QuestionCard({ card, collapsed, onExpand, onScrap, onRea
           </>
         )}
 
+        {a?.chart && <ChartView chart={a.chart} />}
+        {panels && <div className="qa-folds">{panels}</div>}
+
         {card.status !== "pending" && (
           <div className="qa-actions">
-            <span className="h-muted">{a ? metaText(a.meta) || took : [took, card.status === "blocked" ? `재시도 ${card.retryCount ?? 2}회` : null].filter(Boolean).join(" · ")}</span>
-            {mobile ? (
-              <button type="button" className="h-btn h-btn--plain m-more" aria-haspopup="dialog" onClick={() => setMore(true)}><Ellipsis size={18} aria-hidden="true" /> 더 보기</button>
-            ) : actions}
+            <span className="h-muted">{card.status === "clarification" ? null : meta}</span>
+            {actions}
           </div>
         )}
-        {more && <BottomSheet title="이 답으로" onClose={closeMore}><div className="m-actions">{actions}</div></BottomSheet>}
         {json && a && <pre className="w-json">{JSON.stringify(a, null, 2)}</pre>}
       </section>
-
-      {panels}
-      {a?.chart && <section className="qa-panel"><ChartView chart={a.chart} /></section>}
     </article>
   );
 }
