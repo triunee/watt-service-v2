@@ -35,12 +35,14 @@ SUM, MEAN, TOP, BOTTOM, MONTHLY = "sum", "mean", "top", "bottom", "monthly"
 
 @dataclass(frozen=True)
 class Slots:
-    """대화 상태. `facility_ids`가 비면 전체 설비, `periods`가 둘 이상이면 비교."""
+    """대화 상태. `facility_ids`가 비면 전체 설비, `periods`가 둘 이상이면 비교.
+    `asked`: 앞 상태 없이 되물은 첫 질문의 원문(`pending`에만 있다). 설비를 고르면 지시어 자리에 설비를 넣는다."""
 
     facility_ids: tuple[str, ...] = ()
     periods: tuple[Period, ...] = ()
     metrics: tuple[str, ...] = ()
     shape: tuple[str, ...] = ()
+    asked: str = ""
 
     @property
     def facility_topic(self) -> bool:
@@ -48,12 +50,13 @@ class Slots:
         return any(m in FACILITY_METRICS for m in self.metrics)
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        data: dict[str, Any] = {
             "facility_ids": list(self.facility_ids),
             "periods": [[p.start.isoformat(), p.end.isoformat()] for p in self.periods],
             "metrics": list(self.metrics),
             "shape": list(self.shape),
         }
+        return data | {"asked": self.asked} if self.asked else data
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> Slots:
@@ -62,6 +65,7 @@ class Slots:
             tuple(Period(date.fromisoformat(s), date.fromisoformat(e)) for s, e in data.get("periods") or ()),
             tuple(data.get("metrics") or ()),
             tuple(data.get("shape") or ()),
+            str(data.get("asked") or ""),
         )
 
 

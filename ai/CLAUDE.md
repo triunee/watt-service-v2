@@ -95,7 +95,7 @@ watt_ai/core/
 ├─ summary.py        템플릿 3문장 요약(status별 문장 구성)
 ├─ summary_basis.py  요약의 계산 기준 절(산식·누락/포함 설비·조건·관측 기준·도구 안내)
 ├─ summary_format.py 요약 표시 형식(단위별 자릿수·쉼표·기간 표기)
-├─ dialogue/         멀티턴 커널(`slots` 답을 만든 호출 → 설비·기간·지표·모양 칸, `mentions` 이번 문장이 말한 칸, `reading` 턴 해석: 원문 그대로·주제 전환·되묻기·물려받기·후보 모두, `rewrite` 단일 턴 질문과 해석 표시, `periods` 상대 기간, `vocab` 이어 묻기 어휘). 순수 함수
+├─ dialogue/         멀티턴 커널(`slots` 답을 만든 호출 → 설비·기간·지표·모양 칸, `mentions` 이번 문장이 말한 칸, `reading` 턴 해석: 원문 그대로·주제 전환·되묻기(첫 질문의 지시어 포함, `DEC-20261223-01`)·물려받기·후보 모두, `rewrite` 단일 턴 질문과 해석 표시, `periods` 상대 기간, `vocab` 이어 묻기 어휘). 순수 함수
 ├─ detail/           상세 설명 커널(`facts` 사실 목록·대소 관계, `text` 문장 읽기·자리 채우기·조사 보정, `words` 어휘, `rules` 검사 규칙, `gate` 입구). 순수 함수
 ├─ narration.py      이전 요약 서술 숫자 가림·복원(보관용). 순수 함수
 ├─ refusal_text.py   거부 사유·대안 문장(제공 데이터 메타정보에서만)

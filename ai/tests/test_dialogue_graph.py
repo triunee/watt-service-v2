@@ -58,6 +58,15 @@ def test_clarification_does_not_call_the_answerer_and_the_choice_fills_it():
     assert [t["kind"] for t in state["turns"]] == ["answer", "clarification", "answer"]
 
 
+def test_first_question_pointing_at_nothing_is_asked_back_and_the_conversation_goes_on():
+    answer = FakeAnswer([gen("2024-05-01", "2024-05-31", "GA-PV01")], [gen("2024-04-01", "2024-04-30", "GA-PV01")])
+    state, (asked, chosen, after) = talk(answer, "거기 발전량은요?", "가나 #1 태양광", "전달은요")
+    assert asked["kind"] == "clarification" and asked["options"] and asked["question"] is None
+    assert answer.asked == ["가나 #1 태양광 발전량은요?", "가나 #1 태양광 2024년 4월 발전량 알려 주세요"]
+    assert chosen["interpretation"] == "가나 #1 태양광 · 발전량 기준으로 이해했습니다." and after["kind"] == "answer"
+    assert state["pending"] is None and "asked" not in state["slots"]
+
+
 def test_failed_answer_keeps_the_previous_slots():
     answer = FakeAnswer([gen("2024-05-01", "2024-05-31", "GA-PV01")], None)
     state, (_, failed) = talk(answer, "합성 첫 질문", "#2 쪽은요")

@@ -29,6 +29,12 @@ def test_two_periods_keep_call_order_and_merge_facilities():
     assert slots.periods == (MAY, APR) and slots.facility_ids == ("GA-PV01", "GA-PV02")
 
 
+def test_asked_text_survives_json_and_is_left_out_when_empty():
+    pending = Slots((), (MAY,), ("발전량",), asked="거기 발전량은요")
+    assert Slots.from_dict(pending.to_dict()) == pending
+    assert "asked" not in Slots().to_dict()
+
+
 def test_no_facility_argument_means_all_facilities():
     assert slots_of([gen("2024-05-01", "2024-05-31")]).facility_ids == ()
 
