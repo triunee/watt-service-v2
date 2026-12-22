@@ -28,6 +28,18 @@ export function AnswerText({ text, figures }) {
   );
 }
 
+// 답 문장 바로 아래 근거 한 줄(늘 보임): 첫 자료 · 행 수 · 수치 기간. 자세한 것은 접힌 "근거와 한계"에 있다
+export function SourceLine({ answer }) {
+  const { evidence = [], figures = [] } = answer;
+  const [e] = evidence;
+  const periods = figurePeriods(figures);
+  const parts = e ? [
+    `${sourceLabel(e.source_file)} ${formatRaw(e.row_count)}행${evidence.length > 1 ? ` 외 자료 ${evidence.length - 1}개` : ""}`,
+    periods.length > 2 ? `기간 ${periods.length}개` : periods.map((p) => formatPeriod(p.start, p.end)).join(", "),
+  ].filter(Boolean) : ["사용한 자료 없음"];
+  return <p className="qa-source"><FileText size={16} aria-hidden="true" /><span><b>근거</b> {parts.join(" · ")}</span></p>;
+}
+
 function PanelHead({ icon, title, sub, estimate = false }) {
   const Icon = icon;
   return (

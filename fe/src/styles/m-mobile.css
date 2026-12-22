@@ -15,7 +15,6 @@
 /* 이어받을 조건 시트: 칩·드롭다운을 시트 안에서 아래로 펼친다 */
 .m-follow__sheet { display: grid; gap: 14px; }
 :where(.m-follow__sheet) button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
-.m-follow__sheet .qa-cond > .v4-link-muted { display: none; } /* 새 질문은 입력줄 옆에 있다 */
 .m-follow__sheet .v4-cond-chip, .m-follow__sheet .v4-cond-chip.is-active { height: 36px; padding: 0 10px; border: 1px solid var(--v4-line); border-radius: 8px; background: var(--v4-surface); color: var(--v4-ink); font-size: var(--fs-label); font-weight: var(--fw-regular); }
 .m-follow__sheet .v4-cond-chip__label, .m-follow__sheet .v4-cond-chip.is-active .v4-cond-chip__label { font-weight: 600; color: var(--v4-ink-3); }
 .m-follow__sheet .v4-cond-chip__value { height: auto; padding: 0; border: 0; background: none; color: var(--v4-ink); }
@@ -27,8 +26,6 @@
 .m-follow__sheet .qa-cond { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .m-follow__sheet .v4-dropdown, .m-follow__sheet .h-panel { position: static; width: auto; min-width: 0; flex-basis: 100%; box-shadow: none; }
 .m-follow__sheet .v4-dropdown { padding: 4px 0; border: 0; border-top: 1px solid var(--v4-line); border-radius: 0; }
-.m-follow__sheet .v4-cond__hint { flex-basis: 100%; margin: 0; font-size: var(--fs-label); color: var(--v4-ink-3); }
-.m-follow__sheet .qa-cands { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .m-sheet__done { width: 100%; height: 48px; border: 0; border-radius: var(--v4-r-md); background: var(--v4-primary); color: #fff; font: 600 var(--fs-body) var(--v4-font-sans); cursor: pointer; }
 
 .v4-cond__hint svg { display: none; } /* 조건 안내 아이콘은 휴대폰 메인에서만 */
@@ -243,7 +240,6 @@
   .qa-card { padding: 16px; gap: 12px; }
   .qa-row { gap: 8px; }
   .qa-avatar { width: 28px; height: 28px; }
-  .qa-question { font-size: var(--fs-title); }
   .qa-answer__text { font-size: var(--fs-title); line-height: 1.65; }
   .qa-answer__basis > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .qa-actions { justify-content: space-between; }
@@ -267,12 +263,12 @@
   .qa-bars strong { font-size: var(--fs-body); }
   .qa-panel { padding: 16px; }
   /* 이어서 질문하기: 화면 아래(탭바 위)에 붙는 입력줄. 입력하는 동안은 탭바가 숨어 키보드 바로 위에 붙는다 */
-  .qa-follow { position: sticky; bottom: var(--m-tab-h); z-index: 20; width: calc(100% + 32px) !important; max-width: none !important; margin: 4px -16px 0; box-sizing: border-box; border-radius: 0; border-width: 1px 0 0; padding: 10px 12px 12px; gap: 8px; box-shadow: 0 -6px 18px rgba(15, 18, 22, .06); }
-  .qa-follow > .qa-panel__head, .qa-follow .qa-follow__note, .qa-follow .v4-cond__hint { display: none; }
-  .qa-follow .qa-cond { gap: 4px; }
-  .qa-follow .qa-cands { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .qa-follow .qa-cands > * { flex: none; }
-  .qa-follow .v4-dropdown, .qa-follow .h-panel { top: auto; bottom: calc(100% + 6px); max-height: 60vh; overflow-y: auto; }
+  .qa-follow { position: sticky; bottom: var(--m-tab-h); z-index: 20; width: calc(100% + 32px) !important; max-width: none !important; margin: auto -16px 0; box-sizing: border-box; border-radius: 0; border-width: 1px 0 0; padding: 10px 12px 12px; gap: 8px; box-shadow: 0 -6px 18px rgba(15, 18, 22, .06); }
+  .qa-follow .qa-follow__note { display: none; }
+  .qa-suggest { margin: 0 -12px; padding: 0 12px; overflow-x: auto; scrollbar-width: none; }
+  .qa-suggest::-webkit-scrollbar { display: none; }
+  .qa-suggest button { flex: none; min-height: 34px; padding: 4px 12px; }
+  .qa-item { scroll-margin-top: 68px; } /* 위에 붙은 상단바 높이만큼 */
   .qa-search { height: 48px; padding-left: 12px; }
   .qa-search .v4-search__icon { display: none; }
   .qa-search .v4-search__input { margin-left: 0; }

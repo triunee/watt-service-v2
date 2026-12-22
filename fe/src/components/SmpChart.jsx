@@ -1,9 +1,10 @@
 import { settleHoursLabel } from "../lib/dataDates.js";
+import { useWidth } from "../lib/hooks.js";
 
 // 시간별 SMP 선 그래프. 값은 응답 그대로 그린다. null 은 0으로 그리지 않고 선을 끊는다.
 // 시간은 정산시간(구간이 끝나는 시각, README 37행): 19시 = 18:00~19:00.
 export default function SmpChart({ hourly = [], detailed = false, label }) {
-  const W = detailed ? 520 : 880;
+  const [box, W] = useWidth(detailed ? 520 : 880);
   const H = detailed ? 230 : 120;
   const P = detailed ? { l: 40, r: 10, t: 10, b: 28 } : { l: 8, r: 8, t: 8, b: 22 };
   const vals = hourly.map((h) => h.value).filter((v) => typeof v === "number" && Number.isFinite(v));
@@ -29,24 +30,26 @@ export default function SmpChart({ hourly = [], detailed = false, label }) {
   const xTicks = detailed ? [1, 6, 12, 18, 24] : [1, 12, 24];
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label ?? "시간별 SMP 선 그래프"} className="h-chart">
-      {yTicks.map((t) => (
-        <g key={t}>
-          <line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} stroke="var(--w-chart-grid)" />
-          <text x={P.l - 6} y={y(t) + 4} textAnchor="end" className="h-chart__tick">{Math.round(t)}</text>
-        </g>
-      ))}
-      <line x1={P.l} x2={W - P.r} y1={H - P.b} y2={H - P.b} stroke="var(--w-line)" />
-      {segments.map((s) => <path key={`a${s[0].hour}`} d={area(s)} fill="var(--w-chart-fill)" stroke="none" />)}
-      {segments.map((s) => <path key={`l${s[0].hour}`} d={line(s)} fill="none" stroke="var(--w-chart)" strokeWidth={detailed ? 2 : 2.2} vectorEffect="non-scaling-stroke" />)}
-      {detailed && hourly.filter((h) => typeof h.value === "number").map((h) => (
-        <circle key={h.hour} cx={x(h.hour)} cy={y(h.value)} r="3.2" fill="var(--w-chart)">
-          <title>{`정산시간 ${settleHoursLabel([h.hour])} ${h.value.toFixed(2)} 원/kWh`}</title>
-        </circle>
-      ))}
-      {xTicks.map((h) => (
-        <text key={h} x={x(h)} y={H - 6} textAnchor={h === 1 ? "start" : h === 24 ? "end" : "middle"} className="h-chart__tick">{String(h).padStart(2, "0")}시</text>
-      ))}
-    </svg>
+    <div ref={box}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label ?? "시간별 SMP 선 그래프"} className="h-chart">
+        {yTicks.map((t) => (
+          <g key={t}>
+            <line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} stroke="var(--w-chart-grid)" />
+            <text x={P.l - 6} y={y(t) + 4} textAnchor="end" className="h-chart__tick">{Math.round(t)}</text>
+          </g>
+        ))}
+        <line x1={P.l} x2={W - P.r} y1={H - P.b} y2={H - P.b} stroke="var(--w-line)" />
+        {segments.map((s) => <path key={`a${s[0].hour}`} d={area(s)} fill="var(--w-chart-fill)" stroke="none" />)}
+        {segments.map((s) => <path key={`l${s[0].hour}`} d={line(s)} fill="none" stroke="var(--w-chart)" strokeWidth={detailed ? 2 : 2.2} vectorEffect="non-scaling-stroke" />)}
+        {detailed && hourly.filter((h) => typeof h.value === "number").map((h) => (
+          <circle key={h.hour} cx={x(h.hour)} cy={y(h.value)} r="3.2" fill="var(--w-chart)">
+            <title>{`정산시간 ${settleHoursLabel([h.hour])} ${h.value.toFixed(2)} 원/kWh`}</title>
+          </circle>
+        ))}
+        {xTicks.map((h) => (
+          <text key={h} x={x(h)} y={H - 6} textAnchor={h === 1 ? "start" : h === 24 ? "end" : "middle"} className="h-chart__tick">{String(h).padStart(2, "0")}시</text>
+        ))}
+      </svg>
+    </div>
   );
 }

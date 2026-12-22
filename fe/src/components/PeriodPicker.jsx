@@ -3,14 +3,16 @@ import { useRef, useState } from "react";
 
 import { lastCompleteMonth, monthGrid, periodLabel, recentDays } from "../lib/dataDates.js";
 import { useDismiss } from "../lib/hooks.js";
+import { formatPeriod } from "../lib/labels.js";
 
 const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
 const NO_PERIOD = { start: null, end: null };
 const monthOf = (day) => ({ y: Number(day.slice(0, 4)), m: Number(day.slice(5, 7)) });
 
 // 조회 조건 · 기간. 빠른 선택은 공개 상한(자료 기준) 기준이다. 상한 뒤·데이터 하한 앞 날짜는 고를 수 없다.
+// candidates: 직전 답의 기간 후보 [{ start, end, names }]. 누르면 바로 적용한다(이어서 질문하기).
 // value 가 null 이면 미지정(메인). trigger({ open, toggle }) 를 주면 기본 버튼 대신 그것을 그린다.
-export default function PeriodPicker({ value, min, max, onApply, trigger }) {
+export default function PeriodPicker({ value, min, max, onApply, trigger, candidates = [] }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value ?? NO_PERIOD);
   const [quick, setQuick] = useState(null);
@@ -59,6 +61,16 @@ export default function PeriodPicker({ value, min, max, onApply, trigger }) {
       )}
       {open && (
         <div className="h-panel h-panel--date" role="dialog" aria-label="조회 기간">
+          {candidates.length > 0 && (
+            <div className="h-cands" role="group" aria-label="직전 답의 기간">
+              <p className="h-panel__title">직전 답의 기간</p>
+              {candidates.map((p) => (
+                <button key={`${p.start}${p.end}`} type="button" className="h-chip" onClick={() => { onApply({ start: p.start, end: p.end }); setOpen(false); }}>
+                  {formatPeriod(p.start, p.end)} <small>{p.names.join(" · ")}</small>
+                </button>
+              ))}
+            </div>
+          )}
           <p className="h-panel__title">조회 기간</p>
           <div className="h-range">
             <input type="date" className="h-input" aria-label="시작일" min={min} max={max} value={draft.start ?? ""}

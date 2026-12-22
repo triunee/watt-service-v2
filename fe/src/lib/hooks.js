@@ -29,6 +29,19 @@ export function useDataStatus() {
   return { ...basis, status: offline ? "offline" : basis.mode, replay: basis.mode === "replay", refresh };
 }
 
+// 그래프를 그릴 칸의 실제 폭(px). SVG 를 이 폭으로 그리면 좁은 화면에서도 축 글자가 줄어들지 않는다. initial = 재기 전 폭
+export function useWidth(initial) {
+  const [node, ref] = useState(null); // 그래프가 나중에 나타나도 재도록 DOM 을 상태로 받는다
+  const [width, setWidth] = useState(initial);
+  useEffect(() => {
+    if (!node || typeof ResizeObserver === "undefined") return undefined;
+    const watch = new ResizeObserver(([entry]) => { if (entry.contentRect.width > 0) setWidth(Math.round(entry.contentRect.width)); });
+    watch.observe(node);
+    return () => watch.disconnect();
+  }, [node]);
+  return [ref, width];
+}
+
 // 팝오버·모달 닫기: 바깥 누르기와 Esc. open 일 때만 듣는다.
 export function useDismiss(ref, open, onClose) {
   useEffect(() => {

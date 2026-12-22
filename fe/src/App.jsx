@@ -99,9 +99,9 @@ export default function App() {
   // 대화 한 턴: 대화가 없으면 먼저 만든다. 실패도 카드로 남기고, 대화가 없어졌거나 가득 찼으면 다음 질문은 새 대화로 간다.
   async function askTurn(question, follow) {
     const id = `t${Date.now()}-${++seq.current}`;
-    setCards((list) => [{ id, question, kind: "answer", status: "pending", startedAt: Date.now() }, ...list]);
-    navigate("/questions/answer");
     let conversationId = follow ? convoRef.current : null;
+    setCards((list) => [{ id, question, kind: "answer", conversationId, status: "pending", startedAt: Date.now() }, ...list]);
+    navigate("/questions/answer");
     let part;
     try {
       if (!conversationId) {
@@ -186,7 +186,7 @@ export default function App() {
           <DSearch scope={scope} onScope={setScope} onBack={goBack} onAsk={(q) => ask(q)} />
         } />
         <Route path="questions/answer" element={
-          <Answer cards={cards} convo={convo} scope={scope} onScope={setScope} onAsk={ask} onScrap={scrap} onRestore={restore} onResume={resume} />
+          <Answer cards={cards} convo={convo} scope={scope} onScope={setScope} onAsk={ask} onScrap={scrap} onRestore={restore} onResume={resume} onNewConvo={() => setConvo(null)} />
         } />
         <Route path="smp" element={<SmpOverview />} />
         <Route path="docs" element={<DocsList onAsk={ask} />} />
