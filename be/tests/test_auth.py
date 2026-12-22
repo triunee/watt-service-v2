@@ -111,8 +111,9 @@ def test_missing_tampered_or_foreign_cookie_is_401():
     users = FakeUsers()
     _, token = login("syn-user", "syn-password", SESSION, users, LoginLimiter())
     body, sig = token.split(".")
+    tampered = f"{body}.{'y' if sig[0] == 'x' else 'x'}{sig[1:]}"  # 서명이 x 로 시작해도 원본과 달라야 한다
     other = AuthSettings(mode="session", session_secret="t" * 32, session_hours=8, cookie_secure=False, dev_user="")
-    for bad, settings in [(None, SESSION), ("", SESSION), (f"{body}.x{sig[1:]}", SESSION), (token, other)]:
+    for bad, settings in [(None, SESSION), ("", SESSION), (tampered, SESSION), (token, other)]:
         assert _status(current_user, bad, settings, users) == 401
 
 
