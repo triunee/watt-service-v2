@@ -1,0 +1,5 @@
+#!/bin/sh
+# make hooks 가 .git/hooks/pre-push 로 복사한다. 검사 내용은 infra/checks/pre_push.py 에 있다.
+# 이 검사가 없던 옛 커밋을 체크아웃한 worktree에서는 아무것도 하지 않는다.
+[ -f infra/checks/pre_push.py ] || exit 0
+exec uv run --quiet --all-packages python infra/checks/pre_push.py

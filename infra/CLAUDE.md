@@ -6,7 +6,7 @@
 
 | 위치 | 내용 |
 |---|---|
-| `checks/` | 영역 경계(`check_architecture.py` + `architecture.toml`)·저장소 위생(`check_repo.py`). hook·pre-commit·CI 공통 |
+| `checks/` | 영역 경계(`check_architecture.py` + `architecture.toml`)·저장소 위생(`check_repo.py`). hook·pre-commit·CI 공통. push 전 데이터 테스트(`pre_push.py`·`data_tests.py`, 설치는 `make hooks`) |
 | `db/` | DB 초기화(서비스 스키마·계정·권한), 권한 점검 SQL |
 | `scripts/` | LLM·임베딩 연결 확인, DB 적재·스모크 스크립트 |
 

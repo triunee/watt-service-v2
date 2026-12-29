@@ -47,7 +47,8 @@
 ```bash
 uv sync                        # AI 코어와 개발 도구만 (백엔드 제외)
 uv sync --all-packages         # 전체 개발
-make check                     # 경계·위생 검사 + ruff + pytest (PR 전에 반드시)
+make check                     # 경계·위생 검사 + ruff + pytest (CI가 같은 검사를 돌린다)
+make test-data                 # CI가 건너뛰는 제공 데이터 테스트만
 uv run python run_batch.py --input q.jsonl --output out/   # 1문항 실행
 uv run python -m watt_ai.eval.run_public --report out/public.json   # 공개 20건 일괄 실행
 uv run python -m watt_ai.eval.multiturn_accuracy run --data out/multiturn_dev_v2 --agent dialogue --label dev --out out/mt.json   # 멀티턴 개발용 세트
@@ -81,7 +82,7 @@ uv run python -m watt_ai.eval.multiturn_accuracy run --data out/multiturn_dev_v2
 - 브랜치 `feat|fix|chore|docs/<영역>-<주제>` (예: `feat/ai-multiturn-rewrite`). main 직접 push 금지, PR로만.
 - 커밋 `type(영역): 요약` (예: `fix(data): 2025H1 단위 보정 경계일`). 영역 = contracts|data|ai|be|fe|infra|docs.
 - 여러 영역의 파일을 함께 고치면 PR 본문에 이유를 적는다. `contracts/` 변경은 쓰는 영역(data·ai·be·fe)의 영향을 함께 적는다.
-- **완료 기준:** `make check` 통과. 커널이나 흐름 제어를 바꿨으면 공개 20건을 돌려 status 분포 변화를 PR에 적는다.
+- **완료 기준:** CI 통과와 제공 데이터 테스트(`make test-data`, `make hooks`를 설치하면 push 때 자동) 통과. 커널이나 흐름 제어를 바꿨으면 공개 20건을 돌려 status 분포 변화를 PR에 적는다.
 - 검증 결과는 통과 / 실패 / 미실행으로 나눠 보고한다. 돌리지 않은 검사를 통과로 적지 않는다.
 - 실행 결과·로그·리포트는 커밋하지 않는다(`out/`, `reports/`는 gitignore). 필요하면 PR 본문이나 MinIO에 둔다.
 - 공용 DB 쓰기, push, PR 병합은 지시받은 범위에서만 한다.

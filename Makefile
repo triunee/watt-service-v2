@@ -1,5 +1,5 @@
 # WATT? 공통 명령. 자세한 규칙은 CLAUDE.md.
-#   make check      PR 전 필수: 경계·위생 검사 + ruff + pytest
+#   make check      경계·위생 검사 + ruff + pytest
 #   make public     공개 20건 실행 (제공 원본 필요)
 #   make up         시연 앱 서비스(api·web·postgres·minio) 기동  ← 인프라
 #   make db-init → db-prepare → db-grants → db-load → smoke  ← 공용 DB 적재(데이터)
@@ -11,16 +11,18 @@ STAMP := $(shell date +%Y%m%dT%H%M%S)
 # 채점 결과 경로 접두어(.json·.md가 붙는다). 같은 초에 다시 돌리면 이름이 겹치므로 바꿔 쓸 수 있게 둔다
 SCORE_OUT ?= out/score-$(STAMP)
 
-.PHONY: help sync sync-all check lint format test public score verify-data \
+.PHONY: help sync sync-all check lint format test test-data hooks public score verify-data \
 	config up up-all down db-up db-init db-app-schema user-add user-disable db-psql db-prepare db-grants db-replay-init db-load db-verify smoke \
 	storage-init storage-check embed-build embed-up embed-check llm-check ext-check report-backfill
 
 help:
 	@echo "make sync         AI 코어와 개발 도구만 설치 (백엔드 제외)"
 	@echo "make sync-all     전체 개발 환경 설치 (모든 패키지 + dev)"
-	@echo "make check        경계·위생 검사 + ruff + pytest  ← PR 전 필수"
+	@echo "make check        경계·위생 검사 + ruff + pytest (CI와 같은 검사)"
 	@echo "make format       ruff format + 자동 수정"
 	@echo "make test         pytest 전체 (원본 없으면 needs_data 건너뜀)"
+	@echo "make test-data    제공 데이터가 필요한 테스트만 (CI가 건너뛰는 것)"
+	@echo "make hooks        push 전에 test-data 를 돌리는 git hook 설치 (최초 1회)"
 	@echo "make verify-data  제공 원본 위치·해시 확인"
 	@echo "make public       공개 20건 실행 → out/public-<시각>.json"
 	@echo "make score        실행 리포트 채점(내부 진단) REPORTS=\"out/public-a.json …\" → out/score-<시각>.json·.md (SCORE_OUT=접두어)"
@@ -69,6 +71,16 @@ format:
 
 test:
 	$(UV) run pytest
+
+test-data:
+	$(UV) run --all-packages python infra/checks/data_tests.py
+
+# worktree 가 같은 hook 을 함께 쓴다. 이미 다른 pre-push 가 있으면 덮어쓰지 않는다
+hooks:
+	@dest="$$(git rev-parse --git-path hooks)/pre-push"; \
+	if [ -e "$$dest" ] && ! cmp -s .githooks/pre-push "$$dest" && ! grep -q 'infra/checks/pre_push.py' "$$dest"; then \
+		echo "$$dest 가 이미 있어 설치하지 않았다" >&2; exit 1; fi; \
+	cp .githooks/pre-push "$$dest" && chmod +x "$$dest" && echo "설치: $$dest"
 
 verify-data:
 	$(PY) -m watt_data.paths --verify
