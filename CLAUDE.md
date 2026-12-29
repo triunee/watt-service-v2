@@ -77,10 +77,10 @@ uv run python -m watt_ai.eval.multiturn_accuracy run --data out/multiturn_dev_v2
 
 ## 작업 방식
 
-- **개발 task는 [`docs/phases/`](docs/phases/README.md)가 단일 출처**(Jira는 일감 등록용). 착수는 `/task <ID>`, 현황은 `/tasks [담당자|단계]`. PR 제목은 `[P1-D02] …`, task 완료 처리는 그 PR 안에서 상태를 `완료`로 바꾼다.
-- 브랜치 `feat|fix|chore|docs/<영역>-<id>-<주제>` (예: `feat/data-p1-d02-get-generation`). main 직접 push 금지, PR로만.
+- **작업 단위는 PR이다.** 무엇을 왜 했는지는 PR 본문과 `docs/decisions/`에 남기고, 큰 흐름은 README의 "고도화에서 한 일"에 정리한다. [`docs/phases/`](docs/phases/README.md)와 `/task`·`/tasks`는 PoC 기록용이라 새 task를 더하지 않는다. 작업 흐름은 [`docs/guides/하네스_사용법.md`](docs/guides/하네스_사용법.md)에 있다.
+- 브랜치 `feat|fix|chore|docs/<영역>-<주제>` (예: `feat/ai-multiturn-rewrite`). main 직접 push 금지, PR로만.
 - 커밋 `type(영역): 요약` (예: `fix(data): 2025H1 단위 보정 경계일`). 영역 = contracts|data|ai|be|fe|infra|docs.
-- 다른 영역 파일을 고치면 PR 본문에 적고 그 영역 담당 리뷰를 받는다(CODEOWNERS). `contracts/` 변경은 전원 공유.
+- 여러 영역의 파일을 함께 고치면 PR 본문에 이유를 적는다. `contracts/` 변경은 쓰는 영역(data·ai·be·fe)의 영향을 함께 적는다.
 - **완료 기준:** `make check` 통과. 커널이나 흐름 제어를 바꿨으면 공개 20건을 돌려 status 분포 변화를 PR에 적는다.
 - 검증 결과는 통과 / 실패 / 미실행으로 나눠 보고한다. 돌리지 않은 검사를 통과로 적지 않는다.
 - 실행 결과·로그·리포트는 커밋하지 않는다(`out/`, `reports/`는 gitignore). 필요하면 PR 본문이나 MinIO에 둔다.

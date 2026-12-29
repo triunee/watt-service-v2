@@ -1,5 +1,8 @@
 # Phase · Task 운영 규칙
 
+> **PoC 기록이다.** 팀 PoC(`poc-final`, 2026-11-04)까지의 task를 관리하던 문서이고, 새 task는 여기에 더하지 않는다. 표에 남은 `대기`는 PoC가 끝난 시점의 상태 그대로다.
+> 그 뒤 개인 고도화 작업은 [README의 "고도화에서 한 일"](../../README.md#고도화에서-한-일), [결정로그](../decisions/README.md), [PR 목록](https://github.com/triunee/watt-service-v2/pulls?q=is%3Apr)에서 본다. 아래 내용은 PoC 당시 규칙이다.
+
 개발 task의 **단일 출처**는 이 폴더다. Jira는 일감 등록용으로만 쓰고(task ID를 Jira 제목에 기재), 범위·선행 관계·완료 조건·상태는 여기서 관리한다.
 
 | 파일 | 단계 | 기한 |
